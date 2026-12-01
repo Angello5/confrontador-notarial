@@ -164,12 +164,30 @@ def leer_pendientes(limite=1, leer=None) -> int:
     return hechas
 
 
-def _documentos(corrida: Corrida) -> list[dict]:
-    """Fuentes de la corrida con páginas dudosas, sus textos OCR y sus lecturas.
+def _lecturas(hash_archivo: str, dudosas: set[int], actual: str) -> dict:
+    """Texto leído de cada página dudosa; None si falló; ausente si sigue en curso.
 
     Una página dudosa sin fila nunca se encoló (lector apagado al leerla o tope de
     páginas): cuenta como no concluyente, no como en curso.
     """
+    filas = {
+        fila.pagina: fila
+        for fila in SegundaLectura.objects.filter(
+            hash_archivo=hash_archivo, version=actual, pagina__in=dudosas
+        )
+    }
+    lecturas = {}
+    for pagina in dudosas:
+        fila = filas.get(pagina)
+        if fila is None or fila.estado == SegundaLectura.ERROR:
+            lecturas[pagina] = None
+        elif fila.estado == SegundaLectura.LISTA:
+            lecturas[pagina] = fila.texto
+    return lecturas
+
+
+def _documentos(corrida: Corrida) -> list[dict]:
+    """Fuentes de la corrida con páginas dudosas, sus textos OCR y sus lecturas."""
     from .services import CorridaNoReconstruible, _documento_reconstruido
 
     actual = version()
@@ -184,25 +202,12 @@ def _documentos(corrida: Corrida) -> list[dict]:
         dudosas = set(paginas_dudosas(texto.calidad if texto else None))
         if not dudosas:
             continue
-        filas = {
-            fila.pagina: fila
-            for fila in SegundaLectura.objects.filter(
-                hash_archivo=entrada["hash_archivo"], version=actual, pagina__in=dudosas
-            )
-        }
-        lecturas = {}
-        for pagina in dudosas:
-            fila = filas.get(pagina)
-            if fila is None or fila.estado == SegundaLectura.ERROR:
-                lecturas[pagina] = None
-            elif fila.estado == SegundaLectura.LISTA:
-                lecturas[pagina] = fila.texto
         documentos.append(
             {
                 "nombre": Path(entrada["nombre"]).name,
                 "paginas": texto.texto.split(SEPARADOR_PAGINA),
                 "dudosas": dudosas,
-                "lecturas": lecturas,
+                "lecturas": _lecturas(entrada["hash_archivo"], dudosas, actual),
             }
         )
     return documentos

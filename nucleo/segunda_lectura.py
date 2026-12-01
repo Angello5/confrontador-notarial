@@ -110,6 +110,10 @@ def _marca(estado, documento, pagina, valor, leido):
     }
 
 
+# La que pide verificar manda; después, la que sigue en curso; confirmada solo si todas.
+_PRECEDENCIA = {VERIFICAR: 0, EN_CURSO: 1, NO_CONCLUYENTE: 2, CONFIRMADA: 3}
+
+
 def _marca_de(campo: str, valor: str, documentos: list[dict]) -> dict | None:
     """Marca de una observación: solo si su valor se leyó en una página dudosa."""
     if campo not in DATOS_DUROS or not _palabras(valor):
@@ -133,12 +137,7 @@ def _marca_de(campo: str, valor: str, documentos: list[dict]) -> dict | None:
             )
     if not marcas:
         return None
-    # La que pide verificar manda; después, la que sigue en curso; confirmada solo si todas.
-    for estado in (VERIFICAR, EN_CURSO, NO_CONCLUYENTE):
-        for marca in marcas:
-            if marca["estado"] == estado:
-                return marca
-    return marcas[0]
+    return min(marcas, key=lambda marca: _PRECEDENCIA[marca["estado"]])
 
 
 def marcar(observaciones: list[tuple[str, str]], documentos: list[dict]) -> list:

@@ -3,10 +3,10 @@ F78 · Aviso del segundo lector. Mientras revisa las páginas que el OCR leyó c
 dudas, la página se recarga sola al terminar; las marcas no cambian el resultado.
 {% endcomment %}
 {% if resultado.segunda_lectura.en_curso %}
-<div class="aviso" role="status" aria-live="polite" x-data="sondeoSegundaLectura('{% url 'documento_segunda_lectura' expediente.pk borrador.pk %}?corrida={{ corrida.pk }}')" x-init="iniciar()">
+<output class="aviso" aria-live="polite" x-data="sondeoSegundaLectura('{% url 'documento_segunda_lectura' expediente.pk borrador.pk %}?corrida={{ corrida.pk }}')" x-init="iniciar()">
   <svg class="ico ico-gira" aria-hidden="true"><use href="#i-loader"/></svg>
-  <div class="aviso-texto"><span x-text="mensaje">Un segundo lector está revisando las páginas que el OCR leyó con dudas. Puede seguir revisando: las marcas aparecerán solas.</span></div>
-</div>
+  <span class="aviso-texto"><span x-text="mensaje">Un segundo lector está revisando las páginas que el OCR leyó con dudas. Puede seguir revisando: las marcas aparecerán solas.</span></span>
+</output>
 <script>
   window.sondeoSegundaLectura = (url) => ({
     mensaje: 'Un segundo lector está revisando las páginas que el OCR leyó con dudas. Puede seguir revisando: las marcas aparecerán solas.',
@@ -29,8 +29,8 @@ dudas, la página se recarga sola al terminar; las marcas no cambian el resultad
   });
 </script>
 {% elif resultado.segunda_lectura.verificar %}
-<div class="aviso" data-tono="advertencia" role="status">
+<output class="aviso" data-tono="advertencia">
   <svg class="ico" aria-hidden="true"><use href="#i-triangle-alert"/></svg>
-  <div class="aviso-texto"><span>{{ resultado.segunda_lectura.verificar }} observaci{{ resultado.segunda_lectura.verificar|pluralize:"ón,ones" }} con lectura dudosa: un segundo lector leyó otro valor. Revise el documento antes de corregir; no se corrige{{ resultado.segunda_lectura.verificar|pluralize:"n" }} automáticamente.</span></div>
-</div>
+  <span class="aviso-texto"><span>{{ resultado.segunda_lectura.verificar }} observaci{{ resultado.segunda_lectura.verificar|pluralize:"ón,ones" }} con lectura dudosa: un segundo lector leyó otro valor. Revise el documento antes de corregir; no se corrige{{ resultado.segunda_lectura.verificar|pluralize:"n" }} automáticamente.</span></span>
+</output>
 {% endif %}
