@@ -11,6 +11,7 @@ python scripts/aprovisionar_segunda_lectura.py <carpeta> --modelo glm-ocr
 
 - Descarga llama.cpp `b12868` para CPU y el modelo con su proyector de visión, y verifica cada archivo contra `adaptadores/segunda_lectura.toml`. Un archivo que no coincide no se usa.
 - En Windows el ejecutable ya está fijado en el manifiesto. En Linux el script descarga el `.tar.gz` de la release, comprueba la huella que publica GitHub y muestra la huella conjunta que hay que agregar como `[ejecutable.linux]`, por PR. Después se vuelve a correr.
+- En Windows, `llama-cli` y sus DLL necesitan el runtime de Visual C++ 2015-2022 x64 (`vc_redist.x64.exe`, instalador oficial de Microsoft), que el zip no incluye. Sin él la lectura de prueba falla.
 - El binario de Linux se compila en Ubuntu 22.04: hace falta Ubuntu 22.04 o más nuevo.
 - Tamaño: unos 25 MB del programa y entre 1,4 y 1,8 GB por modelo.
 
