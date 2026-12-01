@@ -11,9 +11,10 @@ python scripts/aprovisionar_segunda_lectura.py <carpeta> --modelo glm-ocr
 
 - Descarga llama.cpp `b12868` para CPU y el modelo con su proyector de visión, y verifica cada archivo contra `adaptadores/segunda_lectura.toml`. Un archivo que no coincide no se usa.
 - En Windows el ejecutable ya está fijado en el manifiesto. En Linux el script descarga el `.tar.gz` de la release, comprueba la huella que publica GitHub y muestra la huella conjunta que hay que agregar como `[ejecutable.linux]`, por PR. Después se vuelve a correr.
+- El binario de Linux se compila en Ubuntu 22.04: hace falta Ubuntu 22.04 o más nuevo.
 - Tamaño: unos 25 MB del programa y entre 1,4 y 1,8 GB por modelo.
 
-## 2. Configurar el worker
+## 2. Configurar la web y el worker
 
 | Variable | Valor por defecto | Uso |
 |---|---|---|
@@ -24,7 +25,9 @@ python scripts/aprovisionar_segunda_lectura.py <carpeta> --modelo glm-ocr
 | `SEGUNDA_LECTURA_TIEMPO` | `180` | segundos máximos por página |
 | `SEGUNDA_LECTURA_MAX_PAGINAS` | `10` | páginas dudosas por documento |
 
-Aplicar las migraciones (`python manage.py migrate`) y reiniciar el worker.
+Las variables van en el entorno de la web y del worker: el worker lee las páginas y la web calcula las marcas al mostrar el resultado. Con el interruptor encendido solo en el worker, la pantalla no muestra marcas.
+
+Aplicar las migraciones (`python manage.py migrate`) y reiniciar la web y el worker.
 
 ## 3. Verificar
 
@@ -32,7 +35,7 @@ Aplicar las migraciones (`python manage.py migrate`) y reiniciar el worker.
 python manage.py verificar_segunda_lectura
 ```
 
-Comprueba las huellas y lee una tarjeta ficticia. En la laptop de desarrollo (i7-1360P) tardó 18,8 s con PaddleOCR-VL y 26,2 s con GLM-OCR, con los datos leídos correctamente.
+Comprueba las huellas y lee una tarjeta ficticia. Correrlo con el mismo usuario y entorno que el worker. En la laptop de desarrollo (i7-1360P) tardó 18,8 s con PaddleOCR-VL y 26,2 s con GLM-OCR, con los datos leídos correctamente.
 
 ## 4. Medir (privado, nunca en CI)
 
@@ -46,10 +49,11 @@ Imprime solo cifras agregadas: aciertos, detecciones, falsas alarmas, errores no
 
 ## 5. Probar en la demo de la nube
 
-1. Desplegar la rama `feat/f78-segundo-lector` y aplicar las migraciones.
-2. Aprovisionar (paso 1) y verificar (paso 3).
-3. Encender `SEGUNDA_LECTURA_ACTIVA=1` en el worker y reiniciarlo.
-4. Subir un kardex con escaneos de baja calidad. El resultado sale como siempre, con el aviso «Segunda lectura en curso», y la página se actualiza sola con las marcas.
-5. Comparar con los casos reportados por la notaría: cuántas observaciones falsas pasan a «Verificar lectura» y cuántas reales se conservan.
+1. Desplegar la rama `feat/f78-segundo-lector` y aplicar las migraciones. No hay dependencias nuevas.
+2. Aprovisionar (paso 1) en una carpeta que pueda leer el usuario del worker y fijar `SEGUNDA_LECTURA_DIR` a esa carpeta. En Linux, la primera vez el script se detiene y muestra la huella del ejecutable: se agrega al manifiesto por PR y se vuelve a correr.
+3. Verificar (paso 3).
+4. Encender `SEGUNDA_LECTURA_ACTIVA=1` en la web y en el worker, y reiniciar los dos.
+5. Volver a subir un kardex con escaneos de baja calidad. Los documentos leídos antes de encender el interruptor no tienen segunda lectura: sus marcas salen como no concluyentes. El resultado sale como siempre, con el aviso «Segunda lectura en curso», y la página se actualiza sola con las marcas.
+6. Comparar con los casos reportados por la notaría: cuántas observaciones falsas pasan a «Verificar lectura» y cuántas reales quedan como «Lectura confirmada». Solo se revisan observaciones de datos duros que salen de una página que el OCR marcó como dudosa: una observación falsa de una página bien leída, o que nace de la lógica de una regla, no cambia.
 
-Para volver atrás basta con apagar el interruptor: el resultado y las correcciones quedan como sin esta fase.
+Para volver atrás basta con apagar el interruptor en la web y en el worker: el resultado y las correcciones quedan como sin esta fase. Para dejar la rama, antes de cambiarla: `python manage.py migrate expedientes 0013`.
