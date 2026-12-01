@@ -31,6 +31,6 @@
 
 - [x] T014 `scripts/medir_segunda_lectura.py`: cifras agregadas (aciertos, detecciones, falsas alarmas, segundos por página, repetibilidad)
 - [x] T015 Comando `verificar_segunda_lectura` (huellas y una lectura de prueba)
-- [ ] T016 Regresión con el interruptor apagado: la suite pasa sin cambios
+- [x] T016 Regresión con el interruptor apagado: la suite pasa sin cambios (CI, 1165 pruebas)
 - [x] T017 Documentación: `AGENTS.md`, `docs/roadmap.md`, guía de aprovisionamiento y de prueba en la nube
 - [ ] T018 Prueba en la laptop con el modelo real y medición en la nube (privada, fuera del repositorio)
