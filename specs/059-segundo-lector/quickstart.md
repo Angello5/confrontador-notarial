@@ -50,6 +50,8 @@ Imprime solo cifras agregadas: aciertos, detecciones, falsas alarmas, errores no
 
 ## 5. Probar en la demo de la nube
 
+La demo corre en Windows: la guía paso a paso, con comandos y medición de tiempos, está en [prueba-demo-windows.md](prueba-demo-windows.md). En resumen:
+
 1. Desplegar la rama `feat/f78-segundo-lector` y aplicar las migraciones. No hay dependencias nuevas.
 2. Aprovisionar (paso 1) en una carpeta que pueda leer el usuario del worker y fijar `SEGUNDA_LECTURA_DIR` a esa carpeta. En Linux, la primera vez el script se detiene y muestra la huella del ejecutable: se agrega al manifiesto por PR y se vuelve a correr.
 3. Verificar (paso 3).
