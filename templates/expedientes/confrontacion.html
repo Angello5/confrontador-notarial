@@ -66,6 +66,7 @@
   {% endif %}
 
   {% include "expedientes/_calidad_lectura.html" with compacto=True %}
+  {% include "expedientes/_segunda_lectura_aviso.html" %}
   {% include "expedientes/_volver_a_subir.html" with compacto=True %}
   {% if resultado.estado == "ADVERTENCIA_CORRESPONDENCIA" %}
     <section class="aviso aviso-grande" data-tono="advertencia" role="alert" aria-live="polite">
@@ -138,12 +139,13 @@
           {% for observacion in resultado.regla %}
             <li data-id="r{{ forloop.counter }}" data-capa="{{ observacion.capa|default:'REGLA' }}" data-sev="{{ observacion.severidad }}" data-linea="{{ observacion.ubicacion.linea|default:'' }}" data-campo="{% include 'expedientes/_campo_nombre.html' with campo=observacion.campo %}" data-titulo="{% include 'expedientes/_campo_nombre.html' with campo=observacion.campo %}" data-hallado="{% firstof observacion.aviso.borrador observacion.hallado %}" data-esperado="{% if not observacion.aviso %}{{ observacion.esperado }}{% endif %}" data-verificar="{{ observacion.aviso.verificar|default:'' }}" data-aviso="{{ observacion.aviso.lista|default:'' }}" data-sugerencia="{{ observacion.aviso.sugerencia|default:'' }}" data-persona="" data-procedencia="{{ observacion.motivo|default:'' }}" data-fragmento="{{ observacion.ubicacion.fragmento|default:'' }}" x-show="visible($el.dataset)">
               <button type="button" class="obs-item" :aria-current="sel === 'r{{ forloop.counter }}'" :aria-expanded="(sel === 'r{{ forloop.counter }}').toString()" @click="elegir('r{{ forloop.counter }}')">
-                <span class="obs-item-cab">{% include "core/_chip.html" with estado=observacion.severidad texto=observacion.severidad clase="sev" %}<span class="obs-capa">{% if observacion.capa == "IDENTIDAD" %}Generales de ley{% else %}Regla{% endif %}</span>{% if observacion.ubicacion.linea %}<span class="obs-linea">Línea {{ observacion.ubicacion.linea }}</span>{% endif %}</span>
+                <span class="obs-item-cab">{% include "core/_chip.html" with estado=observacion.severidad texto=observacion.severidad clase="sev" %}{% if observacion.segunda_lectura %}{% include "expedientes/_segunda_lectura_chip.html" with marca=observacion.segunda_lectura %}{% endif %}<span class="obs-capa">{% if observacion.capa == "IDENTIDAD" %}Generales de ley{% else %}Regla{% endif %}</span>{% if observacion.ubicacion.linea %}<span class="obs-linea">Línea {{ observacion.ubicacion.linea }}</span>{% endif %}</span>
                 <strong class="obs-titulo">{% include "expedientes/_campo_nombre.html" with campo=observacion.campo %}</strong>
                 {% include "expedientes/_obs_cambio.html" with hallado=observacion.hallado esperado=observacion.esperado %}
               </button>
               <div class="obs-abierta" x-show="sel === 'r{{ forloop.counter }}'" x-cloak>
                 {% if observacion.motivo %}<p class="obs-motivo">{{ observacion.motivo }}</p>{% endif %}
+                {% include "expedientes/_segunda_lectura_nota.html" with marca=observacion.segunda_lectura %}
                 {% include "expedientes/_obs_detalle.html" with prefijo="r" numero=forloop.counter %}
               </div>
             </li>

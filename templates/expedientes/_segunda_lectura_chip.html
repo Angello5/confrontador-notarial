@@ -1,0 +1,4 @@
+{% comment %}
+F78 · Marca del segundo lector en la cabecera de una observación (`marca`).
+{% endcomment %}
+{% if marca.estado == "VERIFICAR" %}{% include "core/_chip.html" with estado="MEDIA" texto="Verificar lectura" %}{% elif marca.estado == "CONFIRMADA" %}{% include "core/_chip.html" with estado="LISTO" texto="Lectura confirmada" %}{% elif marca.estado == "EN_CURSO" %}{% include "core/_chip.html" with estado="PROCESANDO" texto="Segunda lectura" %}{% endif %}

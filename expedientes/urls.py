@@ -44,6 +44,11 @@ urlpatterns = [
         name="documento_sentido",
     ),
     path(
+        "<int:pk>/documentos/<int:doc_id>/segunda-lectura/",
+        views.documento_segunda_lectura,
+        name="documento_segunda_lectura",
+    ),
+    path(
         "<int:pk>/documentos/<int:doc_id>/vista/",
         views.documento_vista,
         name="documento_vista",

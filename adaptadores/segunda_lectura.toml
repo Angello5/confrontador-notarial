@@ -1,0 +1,33 @@
+# F78 · Segundo lector: archivos fijados (constitución, I).
+# Cada archivo se verifica contra su SHA-256 antes de usarlo. Un cambio de
+# modelo o de ejecutable exige medir de nuevo (specs/059-segundo-lector).
+version = "2026-11-30"
+
+[ejecutable]
+release = "b12868"
+programa = "llama-cli"
+
+# Huella conjunta del programa y sus bibliotecas (.dll en Windows, .so en Linux):
+# SHA-256 de las líneas «nombre:sha256» ordenadas por nombre.
+[ejecutable.windows]
+zip = "llama-b12868-bin-win-cpu-x64.zip"
+sha256_zip = "0e3b26770cf2268a0d4b85f7bf2cbaf66f7604be912f2f61c593e1ec7573121f"
+huella = "ead7c2bf6d891f94bd0a47764c6b0517557609cc085593d7b0aee777cd5bd37e"
+
+[modelos.paddleocr-vl]
+repositorio = "PaddlePaddle/PaddleOCR-VL-1.6-GGUF"
+carpeta = "PaddleOCR-VL-1.6-GGUF"
+modelo = "PaddleOCR-VL-1.6-GGUF.gguf"
+sha256_modelo = "f3ae46ec885050acf4b3d31944431e1fd90d50664fb09126af4a3c050ba14ee8"
+proyector = "PaddleOCR-VL-1.6-GGUF-mmproj.gguf"
+sha256_proyector = "204d757d7610d9b3faab10d506d69e5b244e32bf765e2bab2d0167e65e0a058a"
+instruccion = "OCR:"
+
+[modelos.glm-ocr]
+repositorio = "ggml-org/GLM-OCR-GGUF"
+carpeta = "GLM-OCR-GGUF"
+modelo = "GLM-OCR-Q8_0.gguf"
+sha256_modelo = "45bc244a6446aff850521dc41f18bc8d7105ad5f0c2c8c28af04e7cc4f4d50b1"
+proyector = "mmproj-GLM-OCR-Q8_0.gguf"
+sha256_proyector = "9c4b58e33e316ed142eb5dcb41abec3844d3e6e5dc361ffb782c3fa9d175141f"
+instruccion = "Text Recognition:"

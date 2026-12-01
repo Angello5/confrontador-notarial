@@ -2,6 +2,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from expedientes.models import Documento, Expediente, TextoExtraido
+from expedientes.segunda_lectura import suprimir as suprimir_segunda_lectura
 from expedientes.sentido import suprimir as suprimir_sentido
 from expedientes.services import borrar_originales
 
@@ -45,6 +46,8 @@ class Command(BaseCommand):
             # Después de vaciarlos: un análisis en curso bloquea los textos al
             # guardar, así que su registro ya está a la vista o verá el texto vacío.
             suprimir_sentido(claves)
+            # F78: lo que leyó el segundo lector en esas páginas se suprime igual.
+            suprimir_segunda_lectura(hash_archivo for hash_archivo, _ in claves)
         borrar_originales(expediente.pk)
         solicitado = min(afectados, 1)
         self.stdout.write(

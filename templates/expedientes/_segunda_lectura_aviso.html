@@ -1,0 +1,36 @@
+{% comment %}
+F78 · Aviso del segundo lector. Mientras revisa las páginas que el OCR leyó con
+dudas, la página se recarga sola al terminar; las marcas no cambian el resultado.
+{% endcomment %}
+{% if resultado.segunda_lectura.en_curso %}
+<div class="aviso" role="status" aria-live="polite" x-data="sondeoSegundaLectura('{% url 'documento_segunda_lectura' expediente.pk borrador.pk %}?corrida={{ corrida.pk }}')" x-init="iniciar()">
+  <svg class="ico ico-gira" aria-hidden="true"><use href="#i-loader"/></svg>
+  <div class="aviso-texto"><span x-text="mensaje">Un segundo lector está revisando las páginas que el OCR leyó con dudas. Puede seguir revisando: las marcas aparecerán solas.</span></div>
+</div>
+<script>
+  window.sondeoSegundaLectura = (url) => ({
+    mensaje: 'Un segundo lector está revisando las páginas que el OCR leyó con dudas. Puede seguir revisando: las marcas aparecerán solas.',
+    intentos: 0,
+    iniciar() { this.temporizador = setInterval(() => this.consultar(), 5000); },
+    async consultar() {
+      this.intentos += 1;
+      if (this.intentos > 120) {
+        clearInterval(this.temporizador);
+        this.mensaje = 'La segunda lectura sigue en curso. Actualice la página en unos minutos.';
+        return;
+      }
+      try {
+        const respuesta = await fetch(url, { headers: { Accept: 'application/json' } });
+        if (!respuesta.ok) return;
+        const { estado } = await respuesta.json();
+        if (estado !== 'PENDIENTE') { clearInterval(this.temporizador); window.location.reload(); }
+      } catch { /* sin red local: se intenta en el siguiente ciclo */ }
+    },
+  });
+</script>
+{% elif resultado.segunda_lectura.verificar %}
+<div class="aviso" data-tono="advertencia" role="status">
+  <svg class="ico" aria-hidden="true"><use href="#i-triangle-alert"/></svg>
+  <div class="aviso-texto"><span>{{ resultado.segunda_lectura.verificar }} observaci{{ resultado.segunda_lectura.verificar|pluralize:"ón,ones" }} con lectura dudosa: un segundo lector leyó otro valor. Revise el documento antes de corregir; no se corrige{{ resultado.segunda_lectura.verificar|pluralize:"n" }} automáticamente.</span></div>
+</div>
+{% endif %}

@@ -67,6 +67,26 @@ SENTIDO_MODELOS_DIR = (
     .resolve()
 )
 SENTIDO_HILOS = _positive_setting("SENTIDO_HILOS", 3)
+# F78: segundo lector de páginas dudosas. Apagado por defecto; apagado, el ERP
+# queda exactamente como antes. Modelo y ejecutable se aprovisionan fuera del repo.
+SEGUNDA_LECTURA_ACTIVA = os.environ.get("SEGUNDA_LECTURA_ACTIVA", "").lower() in {
+    "1",
+    "true",
+    "yes",
+}
+SEGUNDA_LECTURA_DIR = (
+    Path(
+        os.environ.get(
+            "SEGUNDA_LECTURA_DIR", Path.home() / "notaria-modelos" / "segunda-lectura"
+        )
+    )
+    .expanduser()
+    .resolve()
+)
+SEGUNDA_LECTURA_MODELO = os.environ.get("SEGUNDA_LECTURA_MODELO", "paddleocr-vl")
+SEGUNDA_LECTURA_HILOS = _positive_setting("SEGUNDA_LECTURA_HILOS", 4)
+SEGUNDA_LECTURA_TIEMPO = _positive_setting("SEGUNDA_LECTURA_TIEMPO", 180)
+SEGUNDA_LECTURA_MAX_PAGINAS = _positive_setting("SEGUNDA_LECTURA_MAX_PAGINAS", 10)
 # Versión del ERP registrada en cada corrida; incrementar junto con
 # sonar.projectVersion al publicar.
 ERP_VERSION = "0.20.0"

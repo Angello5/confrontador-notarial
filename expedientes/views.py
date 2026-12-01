@@ -19,7 +19,7 @@ from .forms import (
     formatos_admitidos,
 )
 from .models import DecisionCorreccion, Documento, Expediente
-from . import sentido
+from . import segunda_lectura, sentido
 from .solicitudes import cancelar, solicitar
 from .services import (
     CorreccionNoAplicable,
@@ -514,12 +514,27 @@ def correcciones_aplicar(request, pk, doc_id):
     if request.POST.get("confirmado") != "1":
         contexto["error"] = "Confirme la aplicación de las correcciones para continuar."
         return _respuesta_aplicacion(request, contexto, status=400)
+    corrida_id = request.POST.get("corrida", "")
+    ids = request.POST.getlist("aplicar")
+    corrida = (
+        expediente.corridas.filter(pk=int(corrida_id), id_borrador=borrador.pk).first()
+        if corrida_id.isdigit()
+        else None
+    )
+    if corrida is not None:
+        # F78: lo que el segundo lector pide verificar nunca entra al Word.
+        por_verificar = segunda_lectura.ids_por_verificar(
+            corrida, resultado_de_corrida(corrida)
+        )
+        ids = [
+            identificador for identificador in ids if identificador not in por_verificar
+        ]
     try:
         contexto["aplicacion"] = aplicar_correcciones(
             expediente,
             borrador,
-            request.POST.get("corrida", ""),
-            request.POST.getlist("aplicar"),
+            corrida_id,
+            ids,
             request.user,
         )
     except CorreccionNoAplicable as exc:
@@ -621,10 +636,14 @@ def documento_resultado(request, pk, doc_id):
         "borrador": borrador,
         # F21 (vista consolidada de correcciones) usa la corrida al fusionarse.
         "corrida": corrida,
-        "resultado": {
-            **resultado_de_corrida(corrida),
-            "corregible": ruta_original(borrador).is_file(),
-        },
+        # F78: las marcas del segundo lector se derivan al mostrar; no se guardan.
+        "resultado": segunda_lectura.anotar(
+            corrida,
+            {
+                **resultado_de_corrida(corrida),
+                "corregible": ruta_original(borrador).is_file(),
+            },
+        ),
         "por_volver_a_subir": documentos_por_volver_a_subir(expediente),
         "sentido": sentido.para_pantalla(corrida),
     }
@@ -653,6 +672,16 @@ def _sin_cache(respuesta):
     respuesta["Cache-Control"] = "no-store"
     respuesta["X-Content-Type-Options"] = "nosniff"
     return respuesta
+
+
+@login_required
+@require_GET
+def documento_segunda_lectura(request, pk, doc_id):
+    """F78: si faltan segundas lecturas de la corrida, para recargar al terminar."""
+    _borrador, corrida = _borrador_y_corrida(request, pk, doc_id)
+    return _sin_cache(
+        JsonResponse({"estado": segunda_lectura.estado_para_sondeo(corrida)})
+    )
 
 
 @login_required

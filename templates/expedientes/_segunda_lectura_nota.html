@@ -1,0 +1,15 @@
+{% comment %}
+F78 · Detalle de la marca del segundo lector (`marca`). Solo informa sobre la
+lectura de la página: no cambia el dato ni el documento.
+{% endcomment %}
+{% if marca %}
+  {% if marca.estado == "VERIFICAR" %}
+    <p class="obs-nota"><strong>Verificar lectura.</strong> En {{ marca.documento }}, página {{ marca.pagina }}, el OCR leyó «{{ marca.ocr }}» y un segundo lector leyó «{{ marca.segundo_lector }}». Revise el documento antes de corregir: esta observación no se corrige automáticamente.</p>
+  {% elif marca.estado == "CONFIRMADA" %}
+    <p class="obs-nota">Lectura confirmada por un segundo lector ({{ marca.documento }}, página {{ marca.pagina }}).</p>
+  {% elif marca.estado == "EN_CURSO" %}
+    <p class="obs-nota">Un segundo lector está revisando la página {{ marca.pagina }} de {{ marca.documento }}, que el OCR leyó con dudas.</p>
+  {% else %}
+    <p class="obs-nota">La segunda lectura de la página {{ marca.pagina }} de {{ marca.documento }} no fue concluyente: revise esa página.</p>
+  {% endif %}
+{% endif %}

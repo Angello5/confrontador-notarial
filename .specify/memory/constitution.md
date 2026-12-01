@@ -75,6 +75,18 @@ Sync Impact Report
   waitress es el despliegue vigente. Reemplaza lo decidido en 2.1.0 (F63) y
   2.2.0 (F8)
 - Fecha: 2026-11-14
+- Version: 2.3.0 → 3.0.0 (MAJOR: se redefine el principio I para admitir
+  la segunda lectura con un modelo de visión local)
+- Principios modificados: I. Determinismo y reproducibilidad (segunda lectura
+  de páginas dudosas, sin autoridad para fijar datos y con interruptor); IV.
+  Privacidad (imágenes de página temporales y lecturas en la caché del texto);
+  VI. Seguridad (modelos y ejecutable de la segunda lectura aprovisionados en
+  el despliegue). Restricciones técnicas: segunda lectura con llama.cpp en CPU
+- Motivo: la notaría reportó correcciones falsas por lecturas equivocadas del
+  OCR (una letra de un DNI escaneado leída como otra). El usuario pidió el
+  2026-11-30 que un lector local revise las páginas dudosas para dar más
+  certeza a la confrontación. F78 lo implementa; se mide antes de activarlo
+- Fecha: 2026-11-30
 - TODO pendientes: ninguno.
 -->
 
@@ -92,14 +104,36 @@ la minuta y los documentos del cliente, y señalar las diferencias.
   nombres) se deciden por código, por igualdad exacta contra la fuente.
 - La misma entrada DEBE producir siempre la misma salida. Un cambio que rompa
   esto es un defecto, no una mejora.
-- El ERP NO usa modelos de lenguaje generativos ni servicios de IA externos.
-  La capa de prosa existente (`revisor_llm.py`, `bench_llm.py`) vive en
+- El ERP NO usa servicios de IA externos ni modelos de lenguaje generativos que
+  decidan, redacten o revisen el contenido de los documentos. La única
+  excepción es la segunda lectura (F78), con las condiciones de abajo. La capa
+  de prosa existente (`revisor_llm.py`, `bench_llm.py`) vive en
   `experimental/`: el ERP no la importa, no la despliega y sus dependencias no
   entran en el ERP.
 - Capas permitidas: **regla** (datos duros), **léxico** (corpus de escrituras
-  firmadas), **ortografía** (hunspell `es_PE` + lista de la casa) y
-  **sentido** (F61, CR-01 de la Adenda N.° 01).
-- La capa de sentido es la única que usa modelos, con estas condiciones:
+  firmadas), **ortografía** (hunspell `es_PE` + lista de la casa),
+  **sentido** (F61, CR-01 de la Adenda N.° 01) y **segunda lectura** (F78).
+- La segunda lectura usa un modelo de visión que transcribe la imagen de una
+  página, con estas condiciones:
+  - Solo vuelve a leer las páginas que el OCR marcó como lectura dudosa y de
+    las que sale el valor de referencia de una observación de dato duro.
+  - Corre en el equipo que lee los documentos, en CPU y sin red, como
+    subproceso local; nunca como servicio de red.
+  - Versiones fijas: cada archivo del modelo y del ejecutable tiene su SHA-256
+    en un manifiesto versionado, se verifica antes de usarlo y la versión queda
+    registrada en cada lectura.
+  - Sin autoridad: no crea, borra ni cambia el valor de ninguna observación y
+    no escribe en el documento. Su único efecto es marcar una observación como
+    confirmada, como «Verificar lectura» (que la saca de las correcciones
+    automáticas) o como no concluyente. No cambia la huella de la corrida.
+  - Reproducible: sin muestreo y con hilos fijos; la misma página con el mismo
+    modelo en el mismo equipo da la misma lectura. La lectura se guarda por
+    documento, página y modelo.
+  - Interruptor: apagada por defecto. Apagada, el ERP se comporta exactamente
+    como sin ella.
+  - Se mide antes de activarla: lecturas equivocadas detectadas, falsas
+    alarmas, tiempo y repetibilidad.
+- La capa de sentido usa modelos con estas condiciones:
   - Solo modelos de clasificación no generativos (análisis gramatical,
     emparejamiento de oraciones e inferencia de lenguaje natural) que corren en
     el servidor, en CPU y sin red.
@@ -172,6 +206,9 @@ la minuta y los documentos del cliente, y señalar las diferencias.
     expediente concreto (derecho de supresión, Ley 29733).
   - El texto no sale del servidor ni aparece en logs, mensajes de error o
     respaldos fuera de la base de datos.
+- Segunda lectura (F78): la imagen de página que se genera para el modelo es
+  temporal y se borra en un bloque `finally`; la lectura del modelo se persiste
+  como el texto extraído, con la misma caché y la misma supresión.
 - Los logs y mensajes de error no incluyen DNI, nombres ni contenido de
   documentos.
 
@@ -201,8 +238,9 @@ la minuta y los documentos del cliente, y señalar las diferencias.
 - Los archivos nunca se sirven como estáticos públicos.
 - Auditoría de acciones relevantes: quién confrontó qué, cuándo y con qué hash.
 - Funciona 100 % en la LAN, sin dependencias de internet en tiempo de ejecución:
-  modelos de OCR, diccionario `es_PE`, modelos de la capa de sentido y assets
-  front se aprovisionan en el despliegue.
+  modelos de OCR, diccionario `es_PE`, modelos de la capa de sentido, modelo y
+  ejecutable de la segunda lectura y assets front se aprovisionan en el
+  despliegue.
 
 ### VII. DevSecOps: la seguridad se verifica en cada cambio
 
@@ -292,6 +330,10 @@ con teclado, foco visible y contraste suficiente.
   MiniLM; los tres últimos en ONNX Runtime en CPU (el motor del OCR), en 32
   bits, sin PyTorch. Un cambio de modelo o de configuración exige medir de nuevo
   detección, falsas alarmas y reproducibilidad.
+- **Segunda lectura (F78):** llama.cpp para CPU (`llama-cli` en un solo turno) con un
+  modelo de lectura de documentos en GGUF (PaddleOCR-VL o GLM-OCR, según la
+  medición), ejecutado como subproceso local, igual que LibreOffice. Sin
+  PyTorch. Un cambio de modelo o de configuración exige medir de nuevo.
 - **Formatos:** `.docx`, `.doc`, `.rtf`, `.odt`, `.pdf` (con y sin capa de
   texto), `.xlsx`, `.txt`, `.csv`, imágenes.
 - **Dependencias:** versiones fijadas. Ninguna dependencia nueva si la
@@ -345,4 +387,4 @@ con teclado, foco visible y contraste suficiente.
 - El "Constitution Check" de cada `plan.md` verifica los principios I–VIII; una
   violación bloquea el plan o se justifica en "Complexity Tracking".
 
-**Version**: 2.3.0 | **Ratified**: 2026-09-16 | **Last Amended**: 2026-11-14
+**Version**: 3.0.0 | **Ratified**: 2026-09-16 | **Last Amended**: 2026-11-30

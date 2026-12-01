@@ -94,6 +94,7 @@ reservada para el flujo entre dos personas.
 | **F10** | Capa de léxico | Erratas detectadas contra el corpus de escrituras firmadas | F5 | De dónde sale el corpus |
 | **F76** | Lectura rápida de escaneos | Los escaneos se leen varias veces más rápido en el servidor, con el mismo texto y los mismos avisos. En curso: spec (`specs/057-lectura-paralela/`) | F33 | Resuelta: motor OpenVINO y lectura de páginas en paralelo, dimensionados para el Xeon de 6 núcleos; se descartan la caché por página y el clasificador de orientación |
 | **F77** | Interfaz fluida | Páginas, ventanas, avisos y estados de lectura sin saltos. Implementado; falta revisar las pantallas internas con una sesión iniciada (`specs/058-interfaz-fluida/`) | F29 | Movimiento solo con propósito, según la frecuencia de uso; sin imágenes generadas |
+| **F78** | Segundo lector de páginas dudosas | Una lectura equivocada del OCR ya no se convierte en una corrección: un modelo de visión local vuelve a leer la página y la observación pasa a «Verificar lectura». Implementado y apagado por defecto; falta medir en la nube y en el equipo de destino (`specs/059-segundo-lector/`) | F76 | Exige la enmienda MAJOR 3.0.0 del principio I; el modelo (PaddleOCR-VL o GLM-OCR) lo decide la medición |
 
 ### Pendiente fuera de las fases
 
@@ -211,6 +212,10 @@ Pendientes del mismo pedido, cada uno en su fase: sellos de abogado y número CA
 ## Continuación autorizada · 2026-11-16 (interfaz)
 
 F77: interfaz fluida. El usuario pidió que la interfaz se sienta más fluida. Fundido entre páginas, botones que responden a la pulsación, ventanas y avisos con entrada y salida, y el estado de lectura de cada documento a la vista. Solo CSS y una marca en el sondeo; sin dependencias ni imágenes nuevas. Alcance en `specs/058-interfaz-fluida/`.
+
+## Continuación autorizada · 2026-11-30
+
+F78: segundo lector de páginas dudosas. La notaría reportó una corrección falsa causada por una letra mal leída en un DNI escaneado. El usuario pidió que, después del OCR y las reglas, un lector local revise los documentos que el OCR leyó con dudas para dar más certeza a la confrontación, probarlo en la laptop y medirlo en la nube. Requiere la enmienda MAJOR 3.0.0 de la constitución, incluida en la misma rama y pendiente de aprobación. Alcance en `specs/059-segundo-lector/`.
 
 ## Prompts de arranque para `/speckit-specify`
 

@@ -5,6 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import DatabaseError, connections
 
 from adaptadores import extraccion
+from expedientes.segunda_lectura import leer_pendientes as leer_segundas_pendientes
 from expedientes.sentido import analizar_pendientes
 from expedientes.services import (
     confrontar_automaticamente,
@@ -74,3 +75,5 @@ class Command(BaseCommand):
         # F61: después de las reglas, una corrida por vuelta (la capa de sentido
         # tarda más y no debe frenar la lectura de documentos).
         analizar_pendientes(limite=1)
+        # F78: una página dudosa por vuelta, cuando el resultado ya se mostró.
+        leer_segundas_pendientes(limite=1)

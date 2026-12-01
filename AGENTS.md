@@ -18,8 +18,9 @@ la minuta y los documentos del cliente.
   ficticios. Los expedientes no se versionan.
 - **Secretos:** nunca tokens ni claves en el repo, ni los pidas en el chat.
 - **Sin IA generativa en el ERP:** no importes nada de `experimental/` ni
-  añadas llamadas a modelos de lenguaje. La única capa con modelos es la de
-  sentido (F61), en las condiciones del principio I de la constitución.
+  añadas llamadas a modelos de lenguaje. Las únicas capas con modelos son la de
+  sentido (F61) y la segunda lectura (F78), en las condiciones del principio I
+  de la constitución.
 - **Reglas de negocio:** no las inventes. Si falta información, márcala como
   `[NEEDS CLARIFICATION]` y pregunta.
 - **Simplicidad:** la solución más corta que funcione. Primero reutiliza lo que

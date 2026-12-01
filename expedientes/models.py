@@ -284,3 +284,36 @@ class AnalisisSentido(models.Model):
     version_modelos = models.CharField(max_length=64)
     segundos = models.FloatField(default=0)
     huella = models.CharField(max_length=64, blank=True)
+
+
+class SegundaLectura(models.Model):
+    """F78: lo que el segundo lector leyó en una página que el OCR marcó dudosa.
+
+    Va por archivo, página y versión del modelo, no por corrida: las marcas se
+    derivan al mostrar el resultado y no cambian la huella (constitución, I). El
+    texto sigue las reglas del texto extraído: se suprime con él (constitución, IV).
+    """
+
+    PENDIENTE = "PENDIENTE"
+    LISTA = "LISTA"
+    ERROR = "ERROR"
+    ESTADOS = ((PENDIENTE, "Pendiente"), (LISTA, "Lista"), (ERROR, "Error"))
+
+    hash_archivo = models.CharField(max_length=64, db_index=True)
+    pagina = models.PositiveIntegerField()
+    version = models.CharField(max_length=64)
+    estado = models.CharField(max_length=9, choices=ESTADOS, default=PENDIENTE)
+    texto = models.TextField(blank=True, default="")
+    segundos = models.FloatField(null=True, blank=True)
+    # Ruta del PNG temporal mientras espera; vacía al terminar.
+    imagen = models.TextField(blank=True, default="")
+    creado_el = models.DateTimeField(auto_now_add=True)
+    leido_el = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("hash_archivo", "pagina", "version"),
+                name="segunda_lectura_por_pagina_y_version",
+            )
+        ]

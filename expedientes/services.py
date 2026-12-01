@@ -37,6 +37,7 @@ from .bloqueos import exclusivo
 from adaptadores import diccionario, docx_corregido, extraccion, paginas
 from nucleo import correccion, ortografia, vehicular, verificar
 
+from . import segunda_lectura
 from .models import Corrida, DecisionCorreccion, Documento, Expediente, TextoExtraido
 
 logger = logging.getLogger(__name__)
@@ -661,6 +662,9 @@ def _procesar_fila(documento):
             ruta_temporal="",
             metricas=documento.metricas,
         )
+        # F78: con el archivo aún en disco, sus páginas dudosas esperan la segunda
+        # lectura como PNG temporales. Apagado, no hace nada.
+        segunda_lectura.encolar(documento.hash_archivo, ruta, texto.calidad)
     finally:
         # La contención no consume ni elimina la entrada del intento pendiente.
         if documento.ruta_temporal == "":
