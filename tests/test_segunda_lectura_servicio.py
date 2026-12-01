@@ -214,6 +214,13 @@ def corrida(expediente_confrontacion, crear_documento_listo):  # noqa: F811
     crear_documento_listo(
         expediente_confrontacion, Documento.CLIENTE, "reniec-ficticio.pdf", RENIEC
     )
+    # Un kardex que no es vehicular confronta con recaudos, minuta y proyecto.
+    crear_documento_listo(
+        expediente_confrontacion,
+        Documento.MINUTA,
+        "minuta-ficticia.txt",
+        "ALBA LUMARIA ZAFIRO",
+    )
     crear_documento_listo(
         expediente_confrontacion, Documento.BORRADOR, "borrador-ficticio.txt", BORRADOR
     )
