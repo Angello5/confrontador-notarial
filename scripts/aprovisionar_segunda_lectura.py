@@ -4,8 +4,9 @@ Se corre una vez en el equipo que lee los documentos, con internet, antes de
 encender el interruptor. Todo se verifica contra el SHA-256 del manifiesto
 versionado (`adaptadores/segunda_lectura.toml`); un archivo que no coincide no se
 usa. Si el manifiesto aún no fija el ejecutable de esta plataforma, descarga el
-zip de la release, comprueba la huella que publica GitHub y muestra la huella
-conjunta que hay que agregar al manifiesto (paso consciente, por PR).
+archivo de la release (tar.gz en Linux), comprueba la huella que publica GitHub y
+muestra la huella conjunta que hay que agregar al manifiesto (paso consciente, por
+PR).
 
 Uso: python scripts/aprovisionar_segunda_lectura.py <carpeta> [--modelo glm-ocr]
 """
@@ -16,6 +17,7 @@ import argparse
 import hashlib
 import json
 import sys
+import tarfile
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -26,16 +28,18 @@ sys.path.insert(0, str(ROOT))
 from adaptadores import segunda_lectura as lector  # noqa: E402
 
 AGENTE = {"User-Agent": "aprovisionar-segunda-lectura"}
-ZIP_LINUX = "llama-{release}-bin-ubuntu-x64.zip"
+ARCHIVO_LINUX = "llama-{release}-bin-ubuntu-x64.tar.gz"
 
 
 def _bajar(url: str, destino: Path, sha256: str) -> None:
     if destino.is_file() and lector._sha256(destino) == sha256:
         print(f"ya estaba: {destino.name}")
         return
+    if not url.startswith("https://"):
+        raise SystemExit(f"Solo se descarga por https: {url}")
     parcial = destino.with_name(destino.name + ".part")
     h = hashlib.sha256()
-    pedido = urllib.request.Request(url, headers=AGENTE)  # noqa: S310 URL fija https
+    pedido = urllib.request.Request(url, headers=AGENTE)  # noqa: S310 solo https, comprobado arriba
     with urllib.request.urlopen(pedido, timeout=120) as r, parcial.open("wb") as f:  # noqa: S310
         while bloque := r.read(1 << 20):
             f.write(bloque)
@@ -47,13 +51,27 @@ def _bajar(url: str, destino: Path, sha256: str) -> None:
     print(f"ok: {destino.name}")
 
 
-def _extraer(zip_ruta: Path, carpeta: Path) -> None:
-    with zipfile.ZipFile(zip_ruta) as z:
+def _sin_raiz(miembro: tarfile.TarInfo, carpeta: str) -> tarfile.TarInfo | None:
+    """Quita la carpeta raíz `llama-<release>/` y aplica el filtro `data`.
+
+    El filtro de la biblioteca estándar rechaza rutas absolutas, `..` y enlaces
+    que salen de la carpeta.
+    """
+    _, _, resto = miembro.name.partition("/")
+    return tarfile.data_filter(miembro.replace(name=resto), carpeta) if resto else None
+
+
+def _extraer(archivo: Path, carpeta: Path) -> None:
+    if archivo.suffix != ".zip":
+        with tarfile.open(archivo) as t:
+            t.extractall(carpeta, filter=_sin_raiz)  # noqa: S202 filtro data en _sin_raiz
+        return
+    with zipfile.ZipFile(archivo) as z:
         for info in z.infolist():
             nombre = info.filename.replace(chr(92), "/")
             if nombre.startswith("/") or ".." in nombre.split("/") or ":" in nombre:
                 raise SystemExit("Entrada insegura en el zip de llama.cpp")
-        z.extractall(carpeta)
+        z.extractall(carpeta)  # noqa: S202 es zipfile; rutas validadas arriba
 
 
 def _ejecutable(carpeta: Path, manifiesto: dict) -> None:
@@ -62,13 +80,16 @@ def _ejecutable(carpeta: Path, manifiesto: dict) -> None:
     destino.mkdir(parents=True, exist_ok=True)
     plataforma = lector.plataforma()
     fijado = manifiesto["ejecutable"].get(plataforma)
-    nombre = fijado["zip"] if fijado else ZIP_LINUX.format(release=release)
+    nombre = fijado["archivo"] if fijado else ARCHIVO_LINUX.format(release=release)
     url_api = f"https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/{release}"
     pedido = urllib.request.Request(url_api, headers=AGENTE)  # noqa: S310 URL fija https
     with urllib.request.urlopen(pedido, timeout=60) as r:  # noqa: S310
-        asset = next(a for a in json.load(r)["assets"] if a["name"] == nombre)
+        assets = json.load(r)["assets"]
+    asset = next((a for a in assets if a["name"] == nombre), None)
+    if asset is None:
+        raise SystemExit(f"La release {release} no publica {nombre}")
     publicado = (asset.get("digest") or "").removeprefix("sha256:")
-    esperado = fijado["sha256_zip"] if fijado else publicado
+    esperado = fijado["sha256_archivo"] if fijado else publicado
     if len(esperado) != 64 or (fijado and publicado and publicado != esperado):
         raise SystemExit("La huella del zip no coincide con la publicada")
     _bajar(asset["browser_download_url"], destino / nombre, esperado)
@@ -77,8 +98,8 @@ def _ejecutable(carpeta: Path, manifiesto: dict) -> None:
     if not fijado:
         raise SystemExit(
             f"El manifiesto no fija el ejecutable para {plataforma}. Tras revisar, "
-            f'agregue [ejecutable.{plataforma}] zip = "{nombre}", '
-            f'sha256_zip = "{esperado}", huella = "{huella}" y vuelva a correr.'
+            f'agregue [ejecutable.{plataforma}] archivo = "{nombre}", '
+            f'sha256_archivo = "{esperado}", huella = "{huella}" y vuelva a correr.'
         )
 
 

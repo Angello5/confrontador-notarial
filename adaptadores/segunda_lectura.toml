@@ -7,11 +7,12 @@ version = "2026-11-30"
 release = "b12868"
 programa = "llama-cli"
 
-# Huella conjunta del programa y sus bibliotecas (.dll en Windows, .so en Linux):
+# Por plataforma: archivo de la release (zip en Windows, tar.gz en Linux), su
+# SHA-256 y la huella conjunta del programa y sus bibliotecas (.dll o .so):
 # SHA-256 de las líneas «nombre:sha256» ordenadas por nombre.
 [ejecutable.windows]
-zip = "llama-b12868-bin-win-cpu-x64.zip"
-sha256_zip = "0e3b26770cf2268a0d4b85f7bf2cbaf66f7604be912f2f61c593e1ec7573121f"
+archivo = "llama-b12868-bin-win-cpu-x64.zip"
+sha256_archivo = "0e3b26770cf2268a0d4b85f7bf2cbaf66f7604be912f2f61c593e1ec7573121f"
 huella = "ead7c2bf6d891f94bd0a47764c6b0517557609cc085593d7b0aee777cd5bd37e"
 
 [modelos.paddleocr-vl]
