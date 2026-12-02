@@ -113,6 +113,14 @@ def test_la_version_cambia_si_cambia_el_modelo(tmp_path):
     assert lector.version("ficticio", manifiesto) != antes
 
 
+def test_la_version_cambia_si_cambia_la_configuracion(tmp_path, monkeypatch):
+    """Las lecturas guardadas con otros topes no se reutilizan."""
+    manifiesto = _preparar(tmp_path)
+    antes = lector.version("ficticio", manifiesto)
+    monkeypatch.setattr(lector, "MAXIMO_TOKENS", lector.MAXIMO_TOKENS + 1)
+    assert lector.version("ficticio", manifiesto) != antes
+
+
 def test_el_comando_no_muestrea_y_fija_los_hilos(tmp_path):
     archivos = lector.rutas(tmp_path, "ficticio", _preparar(tmp_path))
     argumentos = lector.comando(archivos, tmp_path / "pagina.png", 4)

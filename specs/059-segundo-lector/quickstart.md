@@ -36,7 +36,18 @@ Aplicar las migraciones (`python manage.py migrate`) y reiniciar la web y el wor
 python manage.py verificar_segunda_lectura
 ```
 
-Comprueba las huellas y lee una tarjeta ficticia. Correrlo con el mismo usuario y entorno que el worker. En la laptop de desarrollo (i7-1360P) tardó 18,8 s con PaddleOCR-VL y 26,2 s con GLM-OCR, con los datos leídos correctamente.
+Comprueba las huellas y lee una tarjeta ficticia. Correrlo con el mismo usuario y entorno que el worker.
+
+Tiempos medidos con hojas ficticias, una página a la vez y sin más carga:
+
+| Página | Equipo | PaddleOCR-VL | GLM-OCR |
+|---|---|---|---|
+| Tarjeta (`verificar`) | Laptop i7-1360P, 8 hilos | 18,8 s | 26,2 s |
+| Tarjeta (`verificar`) | Servidor de la demo, 4 / 8 hilos | 18,2 / 16,7 s | 16,9 / 14,8 s |
+| Hoja A4 con dos tarjetas | Servidor de la demo, 4 / 8 hilos | 41,9 / 34,7 s | 214,3 / 160,5 s, leyó mal |
+| Hoja A4 llena de texto | Servidor de la demo, 4 / 8 hilos | 85,6 / 79,1 s | 214,2 / 160,4 s, leyó mal |
+
+El servidor de la demo corre Ubuntu 24.04 con 8 núcleos virtuales (Xeon Sapphire Rapids). PaddleOCR-VL leyó completas las dos hojas A4 (3 653 de 3 653 letras en la llena de texto). **GLM-OCR no se recomienda para hojas A4.** Bajar la resolución de la imagen de 200 a 150 dpi no ahorra tiempo.
 
 ## 4. Medir (privado, nunca en CI)
 
@@ -50,11 +61,11 @@ Imprime solo cifras agregadas: aciertos, detecciones, falsas alarmas, errores no
 
 ## 5. Probar en la demo de la nube
 
-La demo corre en Windows: la guía paso a paso, con comandos y medición de tiempos, está en [prueba-demo-windows.md](prueba-demo-windows.md). En resumen:
+La demo corre en Ubuntu 24.04 y su código se instala desde un archivo, no es un clon de git. Para un servidor Windows, ver [prueba-windows.md](prueba-windows.md). En resumen:
 
-1. Desplegar la rama `feat/f78-segundo-lector` y aplicar las migraciones. No hay dependencias nuevas.
-2. Aprovisionar (paso 1) en una carpeta que pueda leer el usuario del worker y fijar `SEGUNDA_LECTURA_DIR` a esa carpeta. En Linux, la primera vez el script se detiene y muestra la huella del ejecutable: se agrega al manifiesto por PR y se vuelve a correr.
-3. Verificar (paso 3).
+1. Respaldar el código y la base de datos. Desplegar la rama `feat/f78-segundo-lector` sin borrar lo que no está en el repositorio (`.venv`, `staticfiles`, `deploy/`, `static/marca/`) y aplicar las migraciones. No hay dependencias nuevas de Python; hace falta `libgomp1`.
+2. Aprovisionar (paso 1) en una carpeta que pueda leer el usuario del worker y fijar `SEGUNDA_LECTURA_DIR` a esa carpeta.
+3. Verificar (paso 3). La velocidad y la lectura dependen del equipo: medir con `--repetir` en el de destino.
 4. Encender `SEGUNDA_LECTURA_ACTIVA=1` en la web y en el worker, y reiniciar los dos.
 5. Volver a subir un kardex con escaneos de baja calidad. Los documentos leídos antes de encender el interruptor no tienen segunda lectura: sus marcas salen como no concluyentes. El resultado sale como siempre, con el aviso «Segunda lectura en curso», y la página se actualiza sola con las marcas.
 6. Comparar con los casos reportados por la notaría: cuántas observaciones falsas pasan a «Verificar lectura» y cuántas reales quedan como «Lectura confirmada». Solo se revisan observaciones de datos duros que salen de una página que el OCR marcó como dudosa: una observación falsa de una página bien leída, o que nace de la lógica de una regla, no cambia.

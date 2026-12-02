@@ -13,8 +13,9 @@ import tomllib
 from pathlib import Path
 
 MANIFIESTO = Path(__file__).with_name("segunda_lectura.toml")
-CONTEXTO = 4096
-MAXIMO_TOKENS = 1536
+# Una hoja llena de texto no cabía en 1536 tokens: se cortaba el final.
+CONTEXTO = 8192
+MAXIMO_TOKENS = 3072
 DPI_IMAGEN = 200  # la misma resolución con que lee el OCR
 _BIBLIOTECAS = {".dll", ".so"}
 
@@ -129,7 +130,7 @@ def comprobar(carpeta: Path, modelo: str, manifiesto: dict | None = None) -> Non
 
 
 def version(modelo: str, manifiesto: dict | None = None) -> str:
-    """Versión registrada en cada lectura: modelo, archivos fijados y plataforma."""
+    """Versión registrada en cada lectura: modelo, archivos, plataforma y topes."""
     datos = leer_manifiesto() if manifiesto is None else manifiesto
     ficha = datos["modelos"][modelo]
     identidad = "|".join(
@@ -140,6 +141,7 @@ def version(modelo: str, manifiesto: dict | None = None) -> str:
             ficha["instruccion"],
             datos["ejecutable"]["release"],
             datos["ejecutable"].get(plataforma(), {}).get("huella", ""),
+            f"{CONTEXTO}/{MAXIMO_TOKENS}/{DPI_IMAGEN}",
         )
     )
     return f"{modelo}+{hashlib.sha256(identidad.encode()).hexdigest()[:16]}"
