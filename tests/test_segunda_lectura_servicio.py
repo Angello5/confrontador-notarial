@@ -74,7 +74,7 @@ def test_las_paginas_en_espera_no_se_leen(encendido):
 
 
 def _corrida(estado=Corrida.RESULTADO):
-    return SimpleNamespace(estado=estado, entradas=[{"hash_archivo": HASH}])
+    return SimpleNamespace(pk=1, estado=estado, entradas=[{"hash_archivo": HASH}])
 
 
 @pytest.mark.django_db
