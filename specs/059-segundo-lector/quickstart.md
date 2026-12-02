@@ -47,6 +47,14 @@ Tiempos medidos con hojas ficticias, una página a la vez y sin más carga:
 | Hoja A4 con dos tarjetas | Servidor de la demo, 4 / 8 hilos | 41,9 / 34,7 s | 214,3 / 160,5 s, leyó mal |
 | Hoja A4 llena de texto | Servidor de la demo, 4 / 8 hilos | 85,6 / 79,1 s | 214,2 / 160,4 s, leyó mal |
 
+### Tiempo que agrega a un kardex
+
+Medido en el servidor de la demo con kardex reales autorizados (PaddleOCR-VL, 4 hilos), en una base y carpetas aparte, sin tocar la demo:
+
+- El resultado se muestra como siempre, sin esperar a la verificación: de 5 a 23 s en los kardex chicos y de 19 a 91 s en los que tienen de 18 a 88 páginas.
+- De 20 kardex medidos, 11 no necesitan releer ninguna página: **0 s**. Cinco necesitan una: de **46 a 131 s**. Cuatro necesitan de 4 a 10: con 4 páginas, **410 s** (casi 7 minutos).
+- Una página real tardó de 45 a 131 s. Con el tope de 10 páginas por confrontación, un caso pesado agrega unos **15 a 17 minutos** (estimado con 100 s por página). La verificación corre en segundo plano, después de mostrar el resultado.
+
 El servidor de la demo corre Ubuntu 24.04 con 8 núcleos virtuales (Xeon Sapphire Rapids). PaddleOCR-VL leyó completas las dos hojas A4 (3 653 de 3 653 letras en la llena de texto). **GLM-OCR no se recomienda para hojas A4.** Bajar la resolución de la imagen de 200 a 150 dpi no ahorra tiempo.
 
 ## 4. Medir (privado, nunca en CI)
