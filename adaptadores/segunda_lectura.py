@@ -71,13 +71,19 @@ def _programa(carpeta_ejecutable: Path, nombre: str) -> Path:
 
 
 def huella_ejecutable(carpeta_ejecutable: Path, nombre: str) -> str:
-    """SHA-256 de «nombre:sha256» del programa y sus bibliotecas, por nombre."""
+    """SHA-256 de «nombre:sha256» del programa y sus bibliotecas, por nombre.
+
+    Cuenta también los nombres con versión de Linux (``libllama.so.1.1.0``).
+    """
     programa = _programa(carpeta_ejecutable, nombre)
     archivos = sorted(
         ruta
         for ruta in carpeta_ejecutable.iterdir()
         if ruta.is_file()
-        and (ruta.suffix.lower() in _BIBLIOTECAS or ruta.name == programa.name)
+        and (
+            ruta.name == programa.name
+            or not _BIBLIOTECAS.isdisjoint(s.lower() for s in ruta.suffixes)
+        )
     )
     lineas = "".join(f"{ruta.name}:{_sha256(ruta)}\n" for ruta in archivos)
     return hashlib.sha256(lineas.encode()).hexdigest()

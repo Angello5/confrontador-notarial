@@ -86,9 +86,14 @@ def test_comprobar_rechaza_un_modelo_alterado(tmp_path):
         lector.comprobar(tmp_path, "ficticio", manifiesto)
 
 
-def test_comprobar_rechaza_una_biblioteca_agregada(tmp_path):
+@pytest.mark.parametrize(
+    "biblioteca",
+    # En Linux el cargador usa el nombre con versión (libllama.so.1).
+    ["intrusa.dll", "libintrusa.so", "libintrusa.so.1", "libintrusa.so.1.1.0"],
+)
+def test_comprobar_rechaza_una_biblioteca_agregada(tmp_path, biblioteca):
     manifiesto = _preparar(tmp_path)
-    (tmp_path / "llama.cpp" / "b1" / "intrusa.dll").write_bytes(b"x")
+    (tmp_path / "llama.cpp" / "b1" / biblioteca).write_bytes(b"x")
     with pytest.raises(lector.LectorNoDisponible, match="ejecutable"):
         lector.comprobar(tmp_path, "ficticio", manifiesto)
 
