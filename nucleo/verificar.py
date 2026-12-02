@@ -2315,8 +2315,9 @@ _ORDINALES = {
     "DUODECIM": 12, "VIGESIM": 20, "TRIGESIM": 30,
 }  # fmt: skip
 _RAIZ_ORDINAL = "|".join(sorted(_ORDINALES, key=len, reverse=True))
+_ORDINAL = rf"(?:(?:DECIM|VIGESIM|TRIGESIM)[AO]\s*)?(?:{_RAIZ_ORDINAL})[AO]"
 RE_CLAUSULA = re.compile(
-    rf"^(?:CLAUSULA\s+)?((?:(?:DECIM|VIGESIM|TRIGESIM)[AO]\s*)?(?:{_RAIZ_ORDINAL})([AO]))"
+    rf"^(?:(?:CLAUSULA|ARTICULO)\s+)?((?:(?:DECIM|VIGESIM|TRIGESIM)[AO]\s*)?(?:{_RAIZ_ORDINAL})([AO]))"
     r"\s*(?:\.-|[.:-])"
 )
 # «CLÁUSULA SÉTIMA ALCANCE DE LA HIPOTECA.»: el título sigue al ordinal sin signo.
@@ -2330,12 +2331,29 @@ RE_CLAUSULA_TITULO = re.compile(
 # Tras «.-» y «)» el espacio es opcional («B.-SUSCRIBIR»); tras «.» y «-» no,
 # para no leer como inciso una cifra decimal o una sigla.
 RE_INCISO = re.compile(r"^([A-Z]|\d{1,2}|[IVX]{1,6})\s?(\)|\.-|\.(?=\s)|-(?=\s))\s?")
+# F79: series con cifra al inicio de línea: «ARTICULO 4.-» o «CLAUSULA 4:», y «2.4».
+RE_ROTULO_CON_CIFRA = re.compile(
+    r"^(ARTICULO|CLAUSULA)\s+(?:N[°O.]*\s*)?(\d{1,3})[°O]?\s*(?:\.-|[.:)-])"
+)
+RE_SUBNUMERAL = re.compile(
+    r"^(\d{1,2}(?:\.\d{1,2}){0,2})\.(\d{1,2})(?:\.-|[.)-])?(?=\s+[A-ZÑ«“\"(])"
+)
+# F79: incisos y ordinales en el mismo párrafo, tras «:» o «;»
+_RE_PARTIR_INCISOS = re.compile(
+    r"(?<=[:;])\s+(?:[YEO]\s+)?(?=(?:[A-Z]|\d{1,2}|[IVX]{1,6})\)\s)"
+)
+RE_ORDINAL_EN_LINEA = re.compile(
+    rf"(?<=[:;])\s+(?:[YE]\s+)?({_ORDINAL})(?=\s*(?:,|:|\.-))"
+)
+MAX_FALTAN = 3  # un salto mayor es una cita o un decimal, no un olvido
 _LETRAS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 _TEXTO_ROMANO = {valor: romano for romano, valor in _ROMANOS.items()}
 
 
 def _texto_ordinal(n: int, genero: str) -> str:
     decena, unidad = divmod(n, 10)
+    if decena > 3:  # no hay raíz de 40 en adelante
+        return str(n)
     raices = [("DECIM", "VIGESIM", "TRIGESIM")[decena - 1]] if decena else []
     raices += [next(r for r, v in _ORDINALES.items() if v == unidad)] if unidad else []
     return " ".join(r + genero for r in raices)
@@ -2383,61 +2401,179 @@ def _rompe_secuencia(ultimos: dict, clase: str, valor: int) -> int | None:
     return anterior + 1
 
 
+def _valor_ordinal(ordinal: str) -> int:
+    return sum(_ORDINALES[r] for r in re.findall(_RAIZ_ORDINAL, ordinal))
+
+
+def _salto(valores, textos) -> str:
+    """F79: qué falta o se repite. ``valores``: (anterior, actual, esperado), y
+    ``textos``, los mismos como se escriben en el proyecto."""
+    anterior, actual, esperado = valores
+    de_anterior, de_actual, de_esperado = textos
+    if actual > esperado:
+        return f"falta {de_esperado}: después de {de_anterior} viene {de_actual}"
+    if actual == anterior:
+        return f"{de_actual} se repite"
+    return f"después de {de_anterior} viene {de_actual}"
+
+
+def _rompe_serie(series: dict, clave: str, valor: int) -> tuple[int, int] | None:
+    """F79: (anterior, esperado) si ``valor`` salta o repite en una serie que empezó
+    en 1; una serie que no empieza en 1 o un salto grande no se revisa."""
+    anterior = series.get(clave)
+    if valor == 1:
+        series[clave] = 1
+        return None
+    if anterior is None or not anterior <= valor <= anterior + 1 + MAX_FALTAN:
+        return None
+    series[clave] = valor
+    return None if valor == anterior + 1 else (anterior, anterior + 1)
+
+
+def _observacion_correlativo(hallado, correcto, detalle: str, clausula="") -> str:
+    en = f"; cláusula {clausula}" if clausula else ""
+    return f"[CORRELATIVO] «{hallado}» debe decir «{correcto}»   ({detalle}{en})"
+
+
+def _ordinales_en_linea(t: str) -> list[str]:
+    """F79: «…: PRIMERO, QUE …; SEGUNDO, QUE …; CUARTO, QUE …» en un párrafo."""
+    obs, serie = [], {}
+    for m in RE_ORDINAL_EN_LINEA.finditer(t):
+        ordinal = re.sub(r"\s+", " ", m[1])
+        valor = _valor_ordinal(ordinal)
+        roto = _rompe_serie(serie, ordinal[-1], valor)
+        if roto:
+            valores = (roto[0], valor, roto[1])
+            textos = [_texto_ordinal(n, ordinal[-1]) for n in valores]
+            detalle = _salto(valores, textos)
+            obs.append(_observacion_correlativo(ordinal, textos[2], detalle))
+    return obs
+
+
+def _texto_inciso(n: int, clase: str) -> str:
+    if clase == "NUMERO":
+        return str(n)
+    if clase == "LETRA":
+        return _LETRAS[n - 1] if n <= len(_LETRAS) else "?"
+    return _TEXTO_ROMANO.get(n, "?")
+
+
+class _Numeracion:
+    """Estado de la numeración mientras se leen las líneas en orden."""
+
+    def __init__(self):
+        self.clausulas, self.articulos = {}, {}  # el estatuto numera aparte
+        self.incisos, self.series, self.clausula = {}, {}, ""
+
+    def leer(self, t: str) -> str | None:
+        """La observación de una línea, si rompe su secuencia."""
+        if m := RE_CLAUSULA.match(t) or RE_CLAUSULA_TITULO.match(t):
+            return self._de_clausula(t, m)
+        m = RE_ROTULO.match(t)
+        siguiente = self.clausulas.get("*", 0) + 1
+        if m and (ordinal := _ordinal_mal_escrito(m[1], siguiente)):
+            return self._de_rotulo(m, ordinal)
+        if m := RE_ROTULO_CON_CIFRA.match(t):
+            self.incisos = {}
+            return self._de_serie(m, m[1], "")
+        if m := RE_SUBNUMERAL.match(t):
+            return self._de_serie(m, m[1], f"{m[1]}.")
+        m = RE_INCISO.match(t)
+        if m and (inciso := _clase_inciso(m[1], self.incisos)):
+            return self._de_inciso(m, *inciso)
+        return None
+
+    def _de_clausula(self, t: str, m: re.Match) -> str | None:
+        ordinal, genero = re.sub(r"\s+", " ", m[1]), m[2]
+        valor = _valor_ordinal(ordinal)
+        articulo = t.startswith("ARTICULO")
+        numeracion = self.articulos if articulo else self.clausulas
+        general, numeracion["*"] = numeracion.get("*", 0), valor
+        esperado = _rompe_secuencia(numeracion, genero, valor)
+        self.incisos = {}
+        if not articulo:
+            self.clausula = ordinal
+        if not esperado or valor == general + 1:
+            return None
+        # El otro género avanzó la numeración: la falta es contra ella.
+        esperado = general + 1 if esperado <= general else esperado
+        valores = (general, valor, esperado)
+        textos = [_texto_ordinal(n, genero) for n in valores]
+        return _observacion_correlativo(
+            m[0],
+            f"{m[0][: m.start(1)]}{textos[2]}{m[0][m.end(1) :]}",
+            _salto(valores, textos),
+        )
+
+    def _de_rotulo(self, m: re.Match, ordinal: str) -> str:
+        # cuenta como el ordinal que toca: la siguiente no salta
+        siguiente = self.clausulas.get("*", 0) + 1
+        self.clausulas["*"] = self.clausulas[ordinal[-1]] = siguiente
+        self.incisos, self.clausula = {}, ordinal
+        return (
+            f"[CORRELATIVO] «{m[0]}» debe decir "
+            f"«{m[0][: m.start(1)]}{ordinal}{m[0][m.end(1) :]}»"
+        )
+
+    def _de_serie(self, m: re.Match, clave: str, prefijo: str) -> str | None:
+        valor = int(m[2])
+        roto = _rompe_serie(self.series, clave, valor)
+        if not roto:
+            return None
+        valores = (roto[0], valor, roto[1])
+        return _observacion_correlativo(
+            m[0],
+            f"{m[0][: m.start(2)]}{roto[1]}{m[0][m.end(2) :]}",
+            _salto(valores, [f"{prefijo}{n}" for n in valores]),
+            self.clausula if prefijo else "",
+        )
+
+    def _de_inciso(self, m: re.Match, clase: str, valor: int) -> str | None:
+        anterior = self.incisos.get(clase)
+        esperado = _rompe_secuencia(self.incisos, clase, valor)
+        if not esperado:
+            return None
+        valores = (anterior, valor, esperado)
+        textos = [_texto_inciso(n, clase) for n in valores]
+        return _observacion_correlativo(
+            f"{m[1]}{m[2]}",
+            f"{textos[2]}{m[2]}",
+            _salto(valores, textos),
+            self.clausula,
+        )
+
+
 def _correlativos(destino: str) -> list[str]:
     """F30: cláusulas (PRIMERA, SEGUNDA…) e incisos (a, b…; 1, 2…; I, II…) que
     saltan o repiten su número. Un 1 empieza una secuencia nueva; cada
     cláusula reinicia sus incisos. Femenino y masculino son secuencias aparte,
-    salvo que el ordinal continúe la numeración general (SEGUNDO, TERCERA…)."""
-    obs = []
-    clausulas, incisos, clausula = {}, {}, ""
+    salvo que el ordinal continúe la numeración general (SEGUNDO, TERCERA…).
+    F79: artículos y cláusulas con número, subnumerales y numeración en línea."""
+    obs, numeracion = [], _Numeracion()
     for linea in destino.splitlines():
         t = norm(linea)
-        if m := RE_CLAUSULA.match(t) or RE_CLAUSULA_TITULO.match(t):
-            ordinal, genero = re.sub(r"\s+", " ", m[1]), m[2]
-            valor = sum(_ORDINALES[r] for r in re.findall(_RAIZ_ORDINAL, ordinal))
-            general, clausulas["*"] = clausulas.get("*", 0), valor
-            esperado = _rompe_secuencia(clausulas, genero, valor)
-            if esperado and valor != general + 1:
-                # El otro género avanzó la numeración: la falta es contra ella.
-                esperado = general + 1 if esperado <= general else esperado
-                correcto = _texto_ordinal(esperado, genero)
-                obs.append(
-                    f"[CORRELATIVO] «{m[0]}» debe decir "
-                    f"«{m[0][: m.start(1)]}{correcto}{m[0][m.end(1) :]}»"
-                )
-            incisos, clausula = {}, ordinal
-        elif (m := RE_ROTULO.match(t)) and (
-            ordinal := _ordinal_mal_escrito(m[1], clausulas.get("*", 0) + 1)
-        ):
-            obs.append(
-                f"[CORRELATIVO] «{m[0]}» debe decir "
-                f"«{m[0][: m.start(1)]}{ordinal}{m[0][m.end(1) :]}»"
-            )
-            # cuenta como el ordinal que toca: la siguiente no salta
-            clausulas["*"] = clausulas[ordinal[-1]] = clausulas.get("*", 0) + 1
-            incisos, clausula = {}, ordinal
-        elif (m := RE_INCISO.match(t)) and (inciso := _clase_inciso(m[1], incisos)):
-            clase, valor = inciso
-            if esperado := _rompe_secuencia(incisos, clase, valor):
-                simbolo = {
-                    "NUMERO": str(esperado),
-                    "LETRA": _LETRAS[esperado - 1] if esperado <= len(_LETRAS) else "?",
-                    "ROMANO": _TEXTO_ROMANO.get(esperado, "?"),
-                }[clase]
-                motivo = f"   (cláusula {clausula})" if clausula else ""
-                obs.append(
-                    f"[CORRELATIVO] «{m[1]}{m[2]}» debe decir «{simbolo}{m[2]}»{motivo}"
-                )
+        obs += _ordinales_en_linea(t)
+        obs += filter(None, map(numeracion.leer, _RE_PARTIR_INCISOS.split(t)))
     return obs
 
 
 _RE_REPARTO = re.compile(
     r"COPROPIE|ACCION|CUOTA|PARTICIPACION|APORT|HERENCIA|HEREDER|LEGITIMA"
 )
+_RE_CADA_UNO = re.compile(r"CADA UN[AO]")
 _RE_NO_REPARTO = re.compile(
     r"(?<![A-ZÑ])(?:INTERES(?:ES)?|MORAS?|MORATORI[AO]S?|PENALIDAD(?:ES)?|TASAS?"
     r"|COMISION(?:ES)?|DESCUENTOS?|IGV|IMPUESTOS?)(?![A-ZÑ])"
 )
+# F79: en una lista de una cuota por oración, esto tampoco reparte
+_NO_REPARTE = (
+    "QUORUM MAYORIAS? VOTOS? VOTACION CONCURR[A-Z]* ASIST[A-Z]* RESERVA UTILIDAD(?:ES)?"
+    " DIVIDENDOS? MINIM[OA]S? MAXIM[OA]S? MENOS HASTA SUPERIOR INFERIOR"
+).split()
+_RE_NO_REPARTO_LISTA = re.compile(
+    rf"(?<![A-ZÑ])(?:{'|'.join(_NO_REPARTE)}|MAS\s+DEL?)(?![A-ZÑ])"
+)
+_RE_FRACCION = re.compile(r"(?<![\d/.,])(\d{1,2})/(\d{1,2})(?![\d/])")
 _RE_PORCENTAJE = re.compile(r"(?<![\d.,])(\d{1,3})(?:[.,](\d{1,2}))?\s*%")
 _RE_POR_CIENTO = re.compile(r"(?<![A-ZÑ])POR CIENTO(?![A-ZÑ])")
 
@@ -2451,12 +2587,14 @@ def _cuotas(oracion: str) -> list[tuple[int, int, int]]:
     ]
     if cuotas:
         return cuotas
+    fin = 0  # F79: desde la cuota anterior; «POR CIENTO Y CUARENTA» no es 140
     for m in _RE_POR_CIENTO.finditer(oracion):
-        leido = _leer_letras(oracion[: m.start()].rstrip())
+        leido = _leer_letras(oracion[fin : m.start()].rstrip())
         if leido and leido[1] is not None:
             inicio, valor, decimales = leido
             centesimas = valor * 100 + int(decimales.ljust(2, "0")[:2])
-            cuotas.append((inicio, m.end(), centesimas))
+            cuotas.append((fin + inicio, m.end(), centesimas))
+        fin = m.end()
     return cuotas
 
 
@@ -2504,19 +2642,71 @@ def _suma_valida(cuotas) -> bool:
 def _repartos(texto: str, nombres):
     """F30/F64: (oración, cuotas, dueños) de cada oración que reparte entre
     personas: nombra a cada dueño o usa un término de reparto. Con «CADA UNO»
-    no se puede sumar; intereses, moras y tasas no reparten.
-    ponytail: solo dentro de la oración; si las cuotas se reparten en varias,
-    no se detecta.
+    no se puede sumar; intereses, moras y tasas no reparten. F79: las repartidas
+    en una lista o en varias oraciones las ve `_repartos_en_lista`.
     """
     for oracion in _oraciones(texto):
-        if re.search(r"CADA UN[AO]", oracion) or _RE_NO_REPARTO.search(oracion):
+        if _RE_CADA_UNO.search(oracion) or _RE_NO_REPARTO.search(oracion):
             continue
         cuotas = _cuotas(oracion)
-        if len(cuotas) < 2:
+        # F79: una fracción suelta puede ser otra cosa; se suma si cada una tiene dueño
+        fracciones = [] if cuotas else _fracciones(oracion)
+        if len(cuotas or fracciones) < 2:
             continue
-        duenos = _duenos(oracion, cuotas, nombres)
-        if duenos or _RE_REPARTO.search(oracion):
-            yield oracion, cuotas, duenos
+        duenos = _duenos(oracion, cuotas or fracciones, nombres)
+        if duenos or (cuotas and _RE_REPARTO.search(oracion)):
+            yield oracion, cuotas or fracciones, duenos
+    yield from _repartos_en_lista(texto, nombres)
+
+
+def _fracciones(oracion: str) -> list[tuple[int, int, int]]:
+    """F79: (inicio, fin, centésimas) de cada fracción propia («1/3»)."""
+    return [
+        (m.start(), m.end(), round(10000 * int(m[1]) / int(m[2])))
+        for m in _RE_FRACCION.finditer(oracion)
+        if 0 < int(m[1]) < int(m[2])
+    ]
+
+
+def _reparto_de_lista(grupo, anuncio: str, nombres):
+    """F79: (oraciones unidas, cuotas, dueños) si la lista reparte; si no, None."""
+    duenos = [
+        max((n for n in nombres if n in o), key=len, default=None) for o, _ in grupo
+    ]
+    con_dueno = None not in duenos and len(set(duenos)) == len(duenos)
+    if not (
+        con_dueno
+        or all(_RE_REPARTO.search(o) for o, _ in grupo)
+        or (anuncio.endswith(":") and _RE_REPARTO.search(anuncio))
+    ):
+        return None
+    unidas, cuotas = "", []
+    for oracion, (inicio, fin, centesimas) in grupo:
+        cuotas.append((len(unidas) + inicio, len(unidas) + fin, centesimas))
+        unidas += oracion + " "
+    return unidas, cuotas, duenos if con_dueno else None
+
+
+def _repartos_en_lista(texto: str, nombres):
+    """F79: cuotas de una en una en oraciones seguidas (lista o varias oraciones).
+
+    Reparte si cada una nombra a un dueño distinto, si todas usan un término de
+    reparto o si las anuncia una oración con ese término terminada en «:».
+    """
+    grupo, anuncio, previa = [], "", ""
+    for oracion in [*filter(None, _oraciones(texto)), ""]:
+        cuotas = _cuotas(oracion)
+        excluida = any(
+            patron.search(oracion)
+            for patron in (_RE_CADA_UNO, _RE_NO_REPARTO, _RE_NO_REPARTO_LISTA)
+        )
+        if len(cuotas) == 1 and not excluida:
+            anuncio = anuncio if grupo else previa
+            grupo.append((oracion, cuotas[0]))
+            continue
+        if len(grupo) > 1 and (r := _reparto_de_lista(grupo, anuncio, nombres)):
+            yield r
+        grupo, previa = [], oracion
 
 
 def _copropiedad(destino: str, nombres=frozenset(), minutas=None) -> list[str]:
@@ -2562,6 +2752,251 @@ def _copropiedad(destino: str, nombres=frozenset(), minutas=None) -> list[str]:
             f"[COPROPIEDAD] «{tramo}» debe decir «100 %»   ({'; '.join(partes)})"
         )
     return obs
+
+
+def _bloques(destino: str) -> list[list[str]]:
+    """F79: las líneas normalizadas de cada cláusula o artículo."""
+    bloques = [[]]
+    for linea in destino.splitlines():
+        t = norm(linea)
+        if any(
+            patron.match(t)
+            for patron in (RE_CLAUSULA, RE_CLAUSULA_TITULO, RE_ROTULO_CON_CIFRA)
+        ):
+            bloques.append([])
+        if t:
+            bloques[-1].append(t)
+    return bloques
+
+
+_PARTES_DEL_CAPITAL = r"(ACCIONES|PARTICIPACIONES)"
+_RE_TOTAL_PARTES = re.compile(
+    r"(?:REPRESENTAD|DIVIDID|CONFORMAD|COMPUEST|CONSTITUID)[AO]\s+(?:POR|EN)\s+"
+    rf"(\d[\d,]*)\s*(?:\([^)]*\)\s*)?{_PARTES_DEL_CAPITAL}"
+)
+_RE_PARTES_SUSCRITAS = re.compile(
+    r"(?:SUSCRIB\w*|TITULAR\s+DE|PROPIETARI[OA]\s+DE)\s+(?:Y\s+PAGA\s+)?"
+    rf"(\d[\d,]*)\s*(?:\([^)]*\)\s*)?{_PARTES_DEL_CAPITAL}"
+)
+_RE_VALOR_NOMINAL = re.compile(
+    rf"{_PARTES_DEL_CAPITAL}[^.;:]{{0,60}}?\s(S/\.?|US\$)\s*({_CIFRA})"
+    r"\s*(?:\([^)]*\)\s*)?CADA\s+UNA"
+)
+_RE_CAPITAL = re.compile(rf"CAPITAL(?:\s+[A-ZÑ]+){{0,8}}?\s+(S/\.?|US\$)\s*({_CIFRA})")
+_RE_APORTE = re.compile(
+    rf"APORT\w*(?:\s+[A-ZÑ]+){{0,5}}?:?\s+(S/\.?|US\$)\s*({_CIFRA})"
+)
+_RE_CAMBIO_DE_CAPITAL = re.compile(r"AUMENT|INCREMENT|REDUC|REDUZ|MODIFIC|CAPITALIZ")
+_RE_APORTE_MIXTO = re.compile(r"(?<![A-ZÑ])(?:BIENES|NO DINERARI)")
+
+
+def _centimos(cifra: str) -> int:
+    entero, _, decimales = cifra.replace(",", "").partition(".")
+    return int(entero) * 100 + int((decimales or "0").ljust(2, "0"))
+
+
+def _importe(centimos: int) -> str:
+    return f"{centimos // 100:,}.{centimos % 100:02d}"
+
+
+def _suma(hallado: str, esperado: str, detalle: str) -> str:
+    return f"[SUMA] «{hallado}» debe decir «{esperado}»   ({detalle})"
+
+
+def _suma_de_partes(bloque: str, total: re.Match) -> str | None:
+    """F79: las acciones o participaciones suscritas frente al total declarado."""
+    cantidad, partes = int(total[1].replace(",", "")), total[2]
+    suscritas = [
+        int(m[1].replace(",", ""))
+        for m in _RE_PARTES_SUSCRITAS.finditer(bloque, total.end())
+        if m[2] == partes
+    ]
+    # El doble o el triple es la misma lista repetida, no un error de suma.
+    if len(suscritas) < 2 or not cantidad or sum(suscritas) % cantidad == 0:
+        return None
+    return _suma(
+        " + ".join(f"{n:,}" for n in suscritas) + f" {partes}",
+        f"{cantidad:,} {partes}",
+        f"las {partes.lower()} suscritas suman {sum(suscritas):,} y el total "
+        f"declarado es {cantidad:,}",
+    )
+
+
+def _suma_de_aportes(bloque: str, capital: re.Match) -> str | None:
+    """F79: los aportes frente al capital, en la misma moneda."""
+    moneda, valor = capital[1].rstrip("."), _centimos(capital[2])
+    aportes = [
+        (m[1].rstrip("."), m[2]) for m in _RE_APORTE.finditer(bloque, capital.end())
+    ]
+    suma = sum(_centimos(c) for _, c in aportes)
+    comparables = len(aportes) > 1 and {m for m, _ in aportes} == {moneda}
+    if not comparables or suma % valor == 0 or _RE_APORTE_MIXTO.search(bloque):
+        return None
+    return _suma(
+        " + ".join(f"{m} {c}" for m, c in aportes),
+        f"{moneda} {capital[2]}",
+        f"los aportes suman {_importe(suma)} y el capital es {capital[2]}",
+    )
+
+
+def _valor_de_partes(bloque: str, total: re.Match, capital: re.Match) -> str | None:
+    """F79: el número de acciones por su valor nominal frente al capital."""
+    nominal = _RE_VALOR_NOMINAL.search(bloque, total.start())
+    moneda = capital[1].rstrip(".")
+    if not nominal or nominal[2].rstrip(".") != moneda:
+        return None
+    cantidad, partes = int(total[1].replace(",", "")), total[2]
+    producto = cantidad * _centimos(nominal[3])
+    if producto == _centimos(capital[2]):
+        return None
+    return _suma(
+        f"{cantidad:,} {partes} DE {moneda} {nominal[3]}",
+        f"{moneda} {capital[2]}",
+        f"{cantidad:,} {partes.lower()} de {nominal[3]} hacen "
+        f"{_importe(producto)} y el capital es {capital[2]}",
+    )
+
+
+def _sumas_del_capital(bloque: str) -> list[str]:
+    """F79: acciones suscritas, aportes y valor nominal de una cláusula."""
+    total, capital = _RE_TOTAL_PARTES.search(bloque), _RE_CAPITAL.search(bloque)
+    if _RE_CAMBIO_DE_CAPITAL.search(bloque) or (capital and not _centimos(capital[2])):
+        capital = None
+    avisos = (
+        total and _suma_de_partes(bloque, total),
+        capital and _suma_de_aportes(bloque, capital),
+        total and capital and _valor_de_partes(bloque, total, capital),
+    )
+    return [aviso for aviso in avisos if aviso]
+
+
+_RE_PRECIO = re.compile(
+    r"PRECIO\b(?!\s+(?:POR|DEL?)\s+(?:CADA\s+)?(?:METRO|M2|UNIDAD)|\s+UNITARIO)"
+    rf"[^:;]{{0,160}}?(S/\.?|US\$)\s*({_CIFRA})"
+)
+_RE_FORMA_DE_PAGO = re.compile(
+    r"SIGUIENTE\s+(?:FORMA|MANERA|MODO)|(?:FORMA|MANERA|MODO)\s+SIGUIENTE"
+    r"|FORMA\s+DE\s+PAGO|SE\s+PAGA(?:RA)?\s+ASI"
+)
+_RE_PAGO = re.compile(
+    rf"(?:(?P<cuotas>\d{{1,3}})\s+(?:\([^)]*\)\s*)?CUOTAS[^.;]{{0,60}}?\s)?"
+    rf"(?P<moneda>S/\.?|US\$)\s*(?P<cifra>{_CIFRA})"
+)
+_RE_ITEM = re.compile(r"^(?:[A-Z]\)|\d{1,2}(?:\.\d{1,2})*\s?[.)-]|[IVX]{1,6}\)|[-•·*])")
+_RE_CON_RECARGO = re.compile(r"INTERES|IMPUEST|I\.?G\.?V|TRIBUT")
+_RE_SALDO = re.compile(r"(?<![A-ZÑ])(?:SALDO|RESTO|REMANENTE|DIFERENCIA)(?![A-ZÑ])")
+MAX_IMPORTES = 12  # para probar todos los grupos de importes
+MAX_HASTA_FORMA = 400  # letras entre el precio y «de la siguiente forma»
+
+
+def _pago_incierto(region: str) -> bool:
+    """Con intereses o impuestos, o con un saldo sin importe, no se puede sumar."""
+    return bool(_RE_CON_RECARGO.search(region)) or any(
+        _RE_SALDO.search(tramo) and not _RE_PAGO.search(tramo)
+        for tramo in re.split(r"[;\n]|,(?!\d)|\.\s| Y ", region)
+    )
+
+
+def _algun_grupo_suma(importes, total: int) -> bool:
+    sumas = {0}
+    for n in importes:
+        sumas |= {s + n for s in sumas}
+    return total in sumas
+
+
+def _valor_del_pago(m: re.Match) -> int:
+    return _centimos(m["cifra"]) * int(m["cuotas"] or 1)
+
+
+def _pagos_del_precio(lineas: list[str]) -> list[str]:
+    """F79: los pagos anunciados con «de la siguiente forma» deben sumar el precio."""
+    bloque = "\n".join(lineas)
+    precio = _RE_PRECIO.search(bloque)
+    forma = _RE_FORMA_DE_PAGO.search(bloque, precio.end()) if precio else None
+    if not forma or forma.start() - precio.end() > MAX_HASTA_FORMA:
+        return []
+    moneda, total = precio[1].rstrip("."), _centimos(precio[2])
+    resto, *siguientes = bloque[forma.end() :].split("\n")
+    items = [x for x in siguientes if _RE_ITEM.match(x) and _RE_PAGO.search(x)]
+    region = "\n".join([resto, *items])
+    todos = list(_RE_PAGO.finditer(region))
+    # en una lista, el primer importe de cada ítem; los demás lo desglosan
+    pagos = [_RE_PAGO.search(x) for x in items] or todos
+    if (
+        not 1 < len(pagos) <= len(todos) <= MAX_IMPORTES
+        or {m["moneda"].rstrip(".") for m in todos} != {moneda}
+        or _pago_incierto(region)
+        or _algun_grupo_suma(map(_valor_del_pago, todos), total)
+    ):
+        return []
+    return [
+        _suma(
+            " + ".join(
+                (f"{m['cuotas']} CUOTAS DE " if m["cuotas"] else "")
+                + f"{moneda} {m['cifra']}"
+                for m in pagos
+            ),
+            f"{moneda} {precio[2]}",
+            f"los pagos suman {_importe(sum(map(_valor_del_pago, pagos)))} y el "
+            f"precio es {precio[2]}",
+        )
+    ]
+
+
+def _sumas(destino: str) -> list[str]:
+    return [
+        aviso
+        for lineas in _bloques(destino)
+        for aviso in (
+            *_sumas_del_capital(" ".join(lineas)),
+            *_pagos_del_precio(lineas),
+        )
+    ]
+
+
+RE_CITA = re.compile(rf"CLAUSULAS?\s+({_ORDINAL}(?:(?:\s*,\s*|\s+[YE]\s+){_ORDINAL})*)")
+# «DEL CONTRATO DE PRESTAMO»: la cláusula es de otro documento.
+_RE_OTRO_DOCUMENTO = re.compile(
+    r"\s+(?:DEL?|DE\s+L[AO]S?)\s+(?!(?:LA\s+)?PRESENTE|EST[EA]\b)"
+)
+
+
+def _clausulas_existentes(lineas: list[str]) -> set[int]:
+    ordinales = {
+        _valor_ordinal(m[1])
+        for t in lineas
+        if (m := RE_CLAUSULA.match(t) or RE_CLAUSULA_TITULO.match(t))
+        and not t.startswith("ARTICULO")
+    }
+    cifras = {
+        int(m[2])
+        for t in lineas
+        if (m := RE_ROTULO_CON_CIFRA.match(t)) and m[1] == "CLAUSULA"
+    }
+    return ordinales | cifras
+
+
+def _remisiones(destino: str) -> list[str]:
+    """F79: cláusulas citadas con un número mayor que el de la última."""
+    lineas = [norm(linea) for linea in destino.splitlines()]
+    existentes = _clausulas_existentes(lineas)
+    if len(existentes) < 3:
+        return []
+    texto = " ".join(lineas)
+    citadas = dict.fromkeys(
+        re.sub(r"\s+", " ", ordinal)
+        for m in RE_CITA.finditer(texto)
+        if not _RE_OTRO_DOCUMENTO.match(texto, m.end())
+        for ordinal in re.findall(_ORDINAL, m[1])
+    )
+    ultima = max(existentes)
+    return [
+        f"[REMISION] «CLAUSULA {ordinal}» debe decir «una cláusula del proyecto»   "
+        f"(cita la cláusula {ordinal} y el proyecto llega hasta la "
+        f"{_texto_ordinal(ultima, 'A')})"
+        for ordinal in citadas
+        if _valor_ordinal(ordinal) > ultima
+    ]
 
 
 _RE_MONTO_OBSERVADO = re.compile(r"\[MONTO\] «(?:US\$ )?([\d,.]+)»")
@@ -2972,6 +3407,8 @@ def revisar(
     obs += _copropiedad(
         destino, frozenset(norm(n) for n in cat.get("NOMBRE", ())), minutas
     )
+    obs += _sumas(destino)
+    obs += _remisiones(destino)
 
     for campo, vals in cat.items():
         if campo == "DIRECCION":

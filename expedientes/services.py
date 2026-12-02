@@ -77,7 +77,15 @@ _RE_DEBE_DECIR = re.compile(
 )
 _RE_MOTIVO_CARATULA = re.compile(r"\s+(?P<motivo>\(caratula\))\s*$", re.IGNORECASE)
 # F64: lo que dice la minuta y la sugerencia, al final de estas observaciones
-_CON_SUGERENCIA = {"NUMERO_EN_LETRAS", "AREA", "COPROPIEDAD"}
+# F79: o qué falta en la numeración y cuánto suma
+_CON_SUGERENCIA = {
+    "NUMERO_EN_LETRAS",
+    "AREA",
+    "COPROPIEDAD",
+    "CORRELATIVO",
+    "SUMA",
+    "REMISION",
+}
 _RE_DETALLE = re.compile(r"^\s+\((?P<detalle>.*)\)\s*$")
 # F39: el aviso de persona sin ficha conserva cómo escribe la minuta el nombre
 _RE_MINUTA_DICE = re.compile(r"; la minuta dice «[^»]*»")
@@ -1998,6 +2006,12 @@ _AVISOS = {
         "Sin titular en los recaudos",
     ),
 }
+# F79: estas observaciones dicen al final qué falta o cuánto suma.
+_REVISE = {
+    "CORRELATIVO": "Revise la numeración.",
+    "SUMA": "Revise los importes.",
+    "REMISION": "Revise la cláusula citada.",
+}
 # Frases que el adaptador guarda como «esperado» (parsear_observacion_regla).
 _FRASES_AVISO = {
     "No coincide con ninguna fuente": (
@@ -2116,6 +2130,16 @@ def aviso_de(fila):
     fuente, _, valor = esperado.partition(": ")
     if sugerencia := _aviso_con_sugerencia(campo, hallado, esperado, fila):
         return sugerencia
+    detalle = fila.get("detalle") or ""
+    # «(cláusula PRIMERA)» es el detalle de las guardadas antes de F79
+    if campo in _REVISE and detalle and not detalle.startswith("cláusula "):
+        que, _, donde = detalle.partition("; cláusula ")
+        lista = que[:1].upper() + que[1:] + (f" (cláusula {donde})" if donde else "")
+        return {
+            "borrador": hallado,
+            "verificar": f"{lista}. {_REVISE[campo]}",
+            "lista": lista,
+        }
     fijo = _AVISOS.get(campo) or _FRASES_AVISO.get(esperado)
     if fijo:
         verificar, rotulo = fijo

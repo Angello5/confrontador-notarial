@@ -15,6 +15,8 @@ _SIN_TEXTO_CORRECTO = {
     "CORRELATIVO",
     "COPROPIEDAD",
     "DOMICILIO_FISCAL",
+    "SUMA",
+    "REMISION",
 }
 # F30: reemplazar «CUARTA» o «50%» en todo el documento cambiaría texto ajeno.
 # F35: el domicilio de la ficha RUC viene en formato SUNAT, no en la redacción notarial.
