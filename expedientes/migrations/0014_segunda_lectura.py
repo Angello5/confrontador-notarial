@@ -28,11 +28,12 @@ class Migration(migrations.Migration):
                     "estado",
                     models.CharField(
                         choices=[
+                            ("EN_ESPERA", "En espera"),
                             ("PENDIENTE", "Pendiente"),
                             ("LISTA", "Lista"),
                             ("ERROR", "Error"),
                         ],
-                        default="PENDIENTE",
+                        default="EN_ESPERA",
                         max_length=9,
                     ),
                 ),

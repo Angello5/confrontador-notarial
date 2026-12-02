@@ -26,6 +26,12 @@ from tests.test_manifiesto_auditoria import BORRADOR, RENIEC
 
 HASH = "a" * 64
 CALIDAD = {"paginas": [{"pagina": 1}, {"pagina": 2, "requiere_revision": True}]}
+DOS_DUDOSAS = {
+    "paginas": [
+        {"pagina": 1, "requiere_revision": True},
+        {"pagina": 2, "requiere_revision": True},
+    ]
+}
 
 
 def _pdf(carpeta: Path) -> Path:
@@ -54,15 +60,79 @@ def test_apagado_no_encola_nada(settings, tmp_path):
 def test_encendido_encola_solo_las_paginas_dudosas_una_vez(encendido):
     assert segunda_lectura.encolar(HASH, _pdf(encendido), CALIDAD) == 1
     fila = SegundaLectura.objects.get()
-    assert (fila.pagina, fila.estado) == (2, SegundaLectura.PENDIENTE)
+    assert (fila.pagina, fila.estado) == (2, SegundaLectura.EN_ESPERA)
     assert fila.version == segunda_lectura.version()
     assert Path(fila.imagen).is_file()
     assert segunda_lectura.encolar(HASH, _pdf(encendido), CALIDAD) == 0
 
 
 @pytest.mark.django_db
-def test_leer_pendientes_guarda_el_texto_y_borra_la_imagen(encendido):
+def test_las_paginas_en_espera_no_se_leen(encendido):
     segunda_lectura.encolar(HASH, _pdf(encendido), CALIDAD)
+    assert segunda_lectura.leer_pendientes(leer=lambda ruta: "ALBA ROSA") == 0
+    assert SegundaLectura.objects.get().estado == SegundaLectura.EN_ESPERA
+
+
+def _corrida(estado=Corrida.RESULTADO):
+    return SimpleNamespace(estado=estado, entradas=[{"hash_archivo": HASH}])
+
+
+@pytest.mark.django_db
+def test_elegir_deja_por_leer_solo_lo_que_pide_una_observacion(encendido, monkeypatch):
+    segunda_lectura.encolar(HASH, _pdf(encendido), DOS_DUDOSAS)
+    imagenes = dict(SegundaLectura.objects.values_list("pagina", "imagen"))
+    monkeypatch.setattr(segunda_lectura, "_por_leer", lambda corrida: {(HASH, 2)})
+    assert segunda_lectura.elegir(_corrida()) == 1
+    fila = SegundaLectura.objects.get()
+    assert (fila.pagina, fila.estado) == (2, SegundaLectura.PENDIENTE)
+    assert Path(imagenes[2]).is_file()
+    assert not Path(imagenes[1]).exists()
+
+
+@pytest.mark.django_db
+def test_elegir_respeta_el_tope_por_confrontacion(encendido, settings, monkeypatch):
+    segunda_lectura.encolar(HASH, _pdf(encendido), DOS_DUDOSAS)
+    settings.SEGUNDA_LECTURA_MAX_PAGINAS = 1
+    monkeypatch.setattr(
+        segunda_lectura, "_por_leer", lambda corrida: {(HASH, 1), (HASH, 2)}
+    )
+    assert segunda_lectura.elegir(_corrida()) == 1
+    assert SegundaLectura.objects.get().pagina == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("estado", [Corrida.ERROR, Corrida.NO_DISPONIBLE])
+def test_elegir_espera_a_que_haya_resultado(encendido, estado):
+    segunda_lectura.encolar(HASH, _pdf(encendido), CALIDAD)
+    assert segunda_lectura.elegir(_corrida(estado)) == 0
+    assert SegundaLectura.objects.get().estado == SegundaLectura.EN_ESPERA
+
+
+@pytest.mark.django_db
+def test_si_no_se_puede_elegir_la_confrontacion_sigue(encendido, monkeypatch):
+    segunda_lectura.encolar(HASH, _pdf(encendido), CALIDAD)
+
+    def fallar(corrida):
+        raise KeyError("dato")
+
+    monkeypatch.setattr(segunda_lectura, "_por_leer", fallar)
+    assert segunda_lectura.elegir(_corrida()) == 0
+    assert SegundaLectura.objects.get().estado == SegundaLectura.EN_ESPERA
+
+
+def test_elegir_apagado_no_hace_nada(settings):
+    settings.SEGUNDA_LECTURA_ACTIVA = False
+    assert segunda_lectura.elegir(_corrida()) == 0
+
+
+def _encolar_y_elegir(carpeta):
+    segunda_lectura.encolar(HASH, _pdf(carpeta), CALIDAD)
+    SegundaLectura.objects.update(estado=SegundaLectura.PENDIENTE)
+
+
+@pytest.mark.django_db
+def test_leer_pendientes_guarda_el_texto_y_borra_la_imagen(encendido):
+    _encolar_y_elegir(encendido)
     imagen = Path(SegundaLectura.objects.get().imagen)
     assert segunda_lectura.leer_pendientes(leer=lambda ruta: "ALBA ROSA") == 1
     fila = SegundaLectura.objects.get()
@@ -77,7 +147,7 @@ def test_leer_pendientes_guarda_el_texto_y_borra_la_imagen(encendido):
 
 @pytest.mark.django_db
 def test_si_el_lector_falla_queda_en_error_y_borra_la_imagen(encendido):
-    segunda_lectura.encolar(HASH, _pdf(encendido), CALIDAD)
+    _encolar_y_elegir(encendido)
     imagen = Path(SegundaLectura.objects.get().imagen)
 
     def fallar(ruta):
@@ -125,6 +195,20 @@ RESULTADO = {
     ],
 }
 CORRIDA = SimpleNamespace(estado=Corrida.RESULTADO)
+
+
+def test_por_leer_sale_de_las_observaciones_de_la_corrida(monkeypatch):
+    from expedientes import services
+
+    documento = {
+        "hash_archivo": HASH,
+        "paginas": ["sin dato", "Apellidos LUMARIS ZAFIRO Prenombres ALBA ROSA"],
+        "dudosas": {1, 2},
+        "lecturas": {},
+    }
+    monkeypatch.setattr(segunda_lectura, "_documentos", lambda c: [documento])
+    monkeypatch.setattr(services, "resultado_de_corrida", lambda c: RESULTADO)
+    assert segunda_lectura._por_leer(CORRIDA) == {(HASH, 2)}
 
 
 def test_anotar_marca_y_retiene_la_correccion_por_verificar(settings, monkeypatch):
@@ -242,6 +326,25 @@ def _estado(client, usuario, corrida):
 
 
 @pytest.mark.django_db
+def test_al_guardar_el_resultado_se_eligen_las_paginas(
+    corrida, monkeypatch, django_capture_on_commit_callbacks
+):
+    from expedientes.services import confrontar_borrador, registrar_corrida
+
+    elegidas = []
+    monkeypatch.setattr(segunda_lectura, "elegir", elegidas.append)
+    borrador = corrida.expediente.documentos.get(pk=corrida.id_borrador)
+    with django_capture_on_commit_callbacks(execute=True):
+        registrada = registrar_corrida(
+            corrida.expediente,
+            borrador,
+            corrida.usuario,
+            confrontar_borrador(corrida.expediente, borrador),
+        )
+    assert [elegida.pk for elegida in elegidas] == [registrada["corrida_id"]]
+
+
+@pytest.mark.django_db
 def test_sondeo_inactivo_con_el_interruptor_apagado(client, usuario_ficticio, corrida):
     assert _estado(client, usuario_ficticio, corrida) == "INACTIVA"
 
@@ -255,7 +358,9 @@ def test_sondeo_pendiente_hasta_que_se_lee_la_pagina(
     fila = SegundaLectura.objects.create(
         hash_archivo=fuente["hash_archivo"], pagina=1, version=segunda_lectura.version()
     )
-    assert _estado(client, usuario_ficticio, corrida) == "PENDIENTE"
+    for estado in (SegundaLectura.EN_ESPERA, SegundaLectura.PENDIENTE):
+        SegundaLectura.objects.filter(pk=fila.pk).update(estado=estado)
+        assert _estado(client, usuario_ficticio, corrida) == "PENDIENTE"
     SegundaLectura.objects.filter(pk=fila.pk).update(estado=SegundaLectura.LISTA)
     assert _estado(client, usuario_ficticio, corrida) == "LISTO"
 

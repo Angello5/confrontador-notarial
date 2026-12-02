@@ -294,15 +294,22 @@ class SegundaLectura(models.Model):
     texto sigue las reglas del texto extraído: se suprime con él (constitución, IV).
     """
 
+    # En espera: imagen guardada, aún sin saber si una observación la necesita.
+    EN_ESPERA = "EN_ESPERA"
     PENDIENTE = "PENDIENTE"
     LISTA = "LISTA"
     ERROR = "ERROR"
-    ESTADOS = ((PENDIENTE, "Pendiente"), (LISTA, "Lista"), (ERROR, "Error"))
+    ESTADOS = (
+        (EN_ESPERA, "En espera"),
+        (PENDIENTE, "Pendiente"),
+        (LISTA, "Lista"),
+        (ERROR, "Error"),
+    )
 
     hash_archivo = models.CharField(max_length=64, db_index=True)
     pagina = models.PositiveIntegerField()
     version = models.CharField(max_length=64)
-    estado = models.CharField(max_length=9, choices=ESTADOS, default=PENDIENTE)
+    estado = models.CharField(max_length=9, choices=ESTADOS, default=EN_ESPERA)
     texto = models.TextField(blank=True, default="")
     segundos = models.FloatField(null=True, blank=True)
     # Ruta del PNG temporal mientras espera; vacía al terminar.

@@ -10,9 +10,9 @@ python scripts/aprovisionar_segunda_lectura.py <carpeta> --modelo glm-ocr
 ```
 
 - Descarga llama.cpp `b12868` para CPU y el modelo con su proyector de visión, y verifica cada archivo contra `adaptadores/segunda_lectura.toml`. Un archivo que no coincide no se usa.
-- En Windows el ejecutable ya está fijado en el manifiesto. En Linux el script descarga el `.tar.gz` de la release, comprueba la huella que publica GitHub y muestra la huella conjunta que hay que agregar como `[ejecutable.linux]`, por PR. Después se vuelve a correr.
+- El ejecutable de Windows y el de Linux están fijados en el manifiesto. Si una release nueva no está fijada, en Linux el script descarga el `.tar.gz`, comprueba la huella que publica GitHub y muestra la huella conjunta que hay que agregar por PR.
 - En Windows, `llama-cli` y sus DLL necesitan el runtime de Visual C++ 2015-2022 x64 (`vc_redist.x64.exe`, instalador oficial de Microsoft), que el zip no incluye. Sin él la lectura de prueba falla.
-- El binario de Linux se compila en Ubuntu 22.04: hace falta Ubuntu 22.04 o más nuevo.
+- El binario de Linux se compila en Ubuntu 22.04: hace falta Ubuntu 22.04 o más nuevo y la biblioteca `libgomp1` (`apt-get install libgomp1`).
 - Tamaño: unos 25 MB del programa y entre 1,4 y 1,8 GB por modelo.
 
 ## 2. Configurar la web y el worker
@@ -24,7 +24,7 @@ python scripts/aprovisionar_segunda_lectura.py <carpeta> --modelo glm-ocr
 | `SEGUNDA_LECTURA_MODELO` | `paddleocr-vl` | o `glm-ocr` |
 | `SEGUNDA_LECTURA_HILOS` | `4` | hilos fijos del modelo |
 | `SEGUNDA_LECTURA_TIEMPO` | `180` | segundos máximos por página |
-| `SEGUNDA_LECTURA_MAX_PAGINAS` | `10` | páginas dudosas por documento |
+| `SEGUNDA_LECTURA_MAX_PAGINAS` | `10` | páginas dudosas que se guardan por documento y páginas que se leen por confrontación |
 
 Las variables van en el entorno de la web y del worker: el worker lee las páginas y la web calcula las marcas al mostrar el resultado. Con el interruptor encendido solo en el worker, la pantalla no muestra marcas.
 

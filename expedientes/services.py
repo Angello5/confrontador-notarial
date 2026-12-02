@@ -662,8 +662,8 @@ def _procesar_fila(documento):
             ruta_temporal="",
             metricas=documento.metricas,
         )
-        # F78: con el archivo aún en disco, sus páginas dudosas esperan la segunda
-        # lectura como PNG temporales. Apagado, no hace nada.
+        # F78: con el archivo aún en disco, sus páginas dudosas quedan en espera
+        # como PNG temporales. Apagado, no hace nada.
         segunda_lectura.encolar(documento.hash_archivo, ruta, texto.calidad)
     finally:
         # La contención no consume ni elimina la entrada del intento pendiente.
@@ -2259,6 +2259,8 @@ def registrar_corrida(
             "correcciones": resultado.get("correcciones", []),
         },
     )
+    # F78: con el resultado guardado se sabe qué páginas dudosas hay que releer.
+    transaction.on_commit(lambda: segunda_lectura.elegir(corrida))
     return {**resultado, "corrida_id": corrida.pk}
 
 

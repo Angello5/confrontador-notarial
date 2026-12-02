@@ -10,16 +10,17 @@
 
 ## Fase 2 · Adaptador y datos
 
-- [x] T004 Manifiesto `adaptadores/segunda_lectura.toml` con SHA-256 de modelos y ejecutable (Windows)
+- [x] T004 Manifiesto `adaptadores/segunda_lectura.toml` con SHA-256 de modelos y ejecutable (Windows y Linux)
 - [x] T005 Pruebas e implementación de `adaptadores/segunda_lectura.py`: comprobación de huellas, versión, invocación con tiempo máximo y sin muestreo (subproceso simulado)
 - [x] T006 Configuración en `config/settings.py`: `SEGUNDA_LECTURA_ACTIVA` (apagada), carpeta, modelo, hilos, tiempo y páginas máximas
 - [x] T007 Modelo `SegundaLectura` y su migración
 
 ## Fase 3 · Worker (US1, US2)
 
-- [x] T008 Pruebas e implementación: tras el OCR, las páginas dudosas se guardan como PNG temporales y se encolan, solo con el interruptor encendido
+- [x] T008 Pruebas e implementación: tras el OCR, las páginas dudosas se guardan como PNG temporales y quedan en espera, solo con el interruptor encendido
 - [x] T009 Pruebas e implementación del paso del worker: lee una pendiente, guarda texto y segundos, borra la imagen en `finally`, marca error sin romper la vuelta
 - [x] T010 `suprimir_texto_expediente` borra las segundas lecturas; `limpiar_temporales` ya barre los PNG huérfanos de más de 24 h
+- [x] T019 Pruebas e implementación: con el resultado listo solo se leen las páginas dudosas de las que sale una observación de dato duro; las demás se borran (constitución, I). Antes se leían todas
 
 ## Fase 4 · Presentación (US1, US2)
 

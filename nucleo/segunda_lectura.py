@@ -114,15 +114,31 @@ def _marca(estado, documento, pagina, valor, leido):
 _PRECEDENCIA = {VERIFICAR: 0, EN_CURSO: 1, NO_CONCLUYENTE: 2, CONFIRMADA: 3}
 
 
+def _dudosas_del_valor(campo: str, valor: str, documento: dict) -> list[int]:
+    """Páginas dudosas de las que sale el valor; solo si es un dato duro."""
+    if campo not in DATOS_DUROS:
+        return []
+    return [
+        pagina
+        for pagina in paginas_del_valor(valor, documento["paginas"])
+        if pagina in documento["dudosas"]
+    ]
+
+
+def paginas_por_leer(observaciones: list[tuple[str, str]], documento: dict) -> set[int]:
+    """Páginas del documento que hay que releer: las demás no hacen falta."""
+    return {
+        pagina
+        for campo, valor in observaciones
+        for pagina in _dudosas_del_valor(campo, valor, documento)
+    }
+
+
 def _marca_de(campo: str, valor: str, documentos: list[dict]) -> dict | None:
     """Marca de una observación: solo si su valor se leyó en una página dudosa."""
-    if campo not in DATOS_DUROS or not _palabras(valor):
-        return None
     marcas = []
     for documento in documentos:
-        for pagina in paginas_del_valor(valor, documento["paginas"]):
-            if pagina not in documento["dudosas"]:
-                continue
+        for pagina in _dudosas_del_valor(campo, valor, documento):
             if pagina not in documento["lecturas"]:
                 marcas.append(
                     _marca(EN_CURSO, documento["nombre"], pagina, valor, None)

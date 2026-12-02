@@ -15,6 +15,7 @@ from nucleo.segunda_lectura import (
     comparar,
     marcar,
     paginas_del_valor,
+    paginas_por_leer,
 )
 
 DNI_NUEVO = "Apellidos\nLUMARIA ZAFIRO\nPrenombres\nALBA ROSA\nSexo F\nCUI 90000011 - 5"
@@ -79,6 +80,16 @@ def test_paginas_del_valor_devuelve_las_paginas_donde_el_ocr_leyo_el_valor():
     paginas = ["Apellidos LUMARIS ZAFIRO", "otra cosa", "LUMARIS  zafiro, peruana"]
     assert paginas_del_valor("LUMARIS ZAFIRO", paginas) == [1, 3]
     assert paginas_del_valor("BRUNO TELURIO", paginas) == []
+
+
+def test_solo_se_releen_las_paginas_dudosas_de_las_que_sale_un_dato_duro():
+    documento = {
+        "paginas": ["LUMARIS ZAFIRO", "otra cosa", "LUMARIS ZAFIRO, peruana"],
+        "dudosas": {2, 3},
+    }
+    assert paginas_por_leer([("NOMBRE", "LUMARIS ZAFIRO")], documento) == {3}
+    assert paginas_por_leer([("PARRAFO", "LUMARIS ZAFIRO")], documento) == set()
+    assert paginas_por_leer([("NOMBRE", ""), ("DNI", "90000011")], documento) == set()
 
 
 def _dni(dudosas, lecturas):

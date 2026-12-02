@@ -1,11 +1,13 @@
 """F78 · Segundo lector de páginas dudosas (constitución, I; specs/059-segundo-lector).
 
 Justo después del OCR, mientras el archivo sigue en disco, cada página que el OCR
-marcó como dudosa se guarda como PNG temporal y se encola. El worker la lee con
-el modelo de visión local y guarda el texto por archivo, página y versión del
-modelo. Al mostrar una corrida, las marcas se derivan comparando cada
-observación de dato duro con esas lecturas: no se guardan en la corrida y no
-cambian su huella. El modelo nunca fija un valor. Apagado, nada cambia.
+marcó como dudosa se guarda como PNG temporal y queda en espera. Con el resultado
+listo, solo siguen las páginas de las que sale el valor de una observación de dato
+duro; las demás se borran sin leer. El worker lee las elegidas con el modelo de
+visión local y guarda el texto por archivo, página y versión del modelo. Al mostrar
+una corrida, las marcas se derivan comparando cada observación con esas lecturas:
+no se guardan en la corrida y no cambian su huella. El modelo nunca fija un valor.
+Apagado, nada cambia.
 """
 
 import logging
@@ -27,6 +29,11 @@ logger = logging.getLogger(__name__)
 _COMPROBADO = {}
 
 
+def _registrar_fallo(que: str, exc: Exception, pk=None) -> None:
+    """Solo el tipo del error: sin traza, nombres ni contenido (constitución, IV)."""
+    logger.error("%s id=%s tipo=%s", que, pk, type(exc).__name__)
+
+
 def activa() -> bool:
     return settings.SEGUNDA_LECTURA_ACTIVA
 
@@ -45,7 +52,7 @@ def paginas_dudosas(calidad) -> list[int]:
 
 
 def encolar(hash_archivo: str, ruta, calidad) -> int:
-    """Encola las páginas dudosas aún sin leer con este modelo; devuelve cuántas.
+    """Deja en espera las páginas dudosas aún sin leer con este modelo; cuántas son.
 
     Se llama con el archivo todavía en disco, justo después del OCR. Nunca rompe
     la lectura del documento: si algo falla, esas páginas quedan sin segunda lectura.
@@ -72,9 +79,7 @@ def encolar(hash_archivo: str, ruta, calidad) -> int:
             f"segunda-{hash_archivo[:16]}",
         )
     except Exception as exc:  # noqa: BLE001 la lectura del documento no depende de esto
-        logger.error(
-            "No se pudo preparar la segunda lectura tipo=%s", type(exc).__name__
-        )
+        _registrar_fallo("No se pudo preparar la segunda lectura", exc)
         return 0
     creadas = 0
     for pagina, imagen in imagenes.items():
@@ -89,6 +94,50 @@ def encolar(hash_archivo: str, ruta, calidad) -> int:
         else:
             imagen.unlink(missing_ok=True)
     return creadas
+
+
+def _por_leer(corrida: Corrida) -> set[tuple[str, int]]:
+    """Páginas (archivo y número) de las que sale el valor de una observación."""
+    from .services import resultado_de_corrida
+
+    observaciones = _observaciones(resultado_de_corrida(corrida))
+    return {
+        (documento["hash_archivo"], pagina)
+        for documento in _documentos(corrida)
+        for pagina in nucleo.paginas_por_leer(observaciones, documento)
+    }
+
+
+def elegir(corrida: Corrida) -> int:
+    """Con el resultado listo, deja por leer solo las páginas que hacen falta.
+
+    Las demás páginas en espera de sus documentos se borran con su imagen
+    (constitución, I y IV). Devuelve cuántas quedan por leer, con el tope por
+    confrontación. Nunca rompe la confrontación.
+    """
+    if not activa() or corrida.estado != Corrida.RESULTADO:
+        return 0
+    hashes = {entrada["hash_archivo"] for entrada in corrida.entradas}
+    elegidas = 0
+    try:
+        por_leer = _por_leer(corrida)
+        for fila in SegundaLectura.objects.filter(
+            hash_archivo__in=hashes,
+            version=version(),
+            estado=SegundaLectura.EN_ESPERA,
+        ).order_by("pk"):
+            hace_falta = (fila.hash_archivo, fila.pagina) in por_leer
+            if hace_falta and elegidas < settings.SEGUNDA_LECTURA_MAX_PAGINAS:
+                fila.estado = SegundaLectura.PENDIENTE
+                fila.save(update_fields=["estado"])
+                elegidas += 1
+                continue
+            if fila.imagen:
+                Path(fila.imagen).unlink(missing_ok=True)
+            fila.delete()
+    except Exception as exc:  # noqa: BLE001 la confrontación no depende de esto
+        _registrar_fallo("No se pudo elegir la segunda lectura", exc, corrida.pk)
+    return elegidas
 
 
 def _comprobar():
@@ -127,12 +176,7 @@ def _leer_una(pendiente: SegundaLectura, leer) -> None:
             raise lector.LectorNoDisponible("La imagen de la página ya no está")
         texto, estado = leer(imagen), SegundaLectura.LISTA
     except lector.LectorNoDisponible as exc:
-        # Sin contenido ni nombres en el registro (constitución, IV).
-        logger.error(
-            "Segunda lectura sin resultado id=%s tipo=%s",
-            pendiente.pk,
-            type(exc).__name__,
-        )
+        _registrar_fallo("Segunda lectura sin resultado", exc, pendiente.pk)
     finally:
         if imagen is not None:
             imagen.unlink(missing_ok=True)
@@ -167,8 +211,8 @@ def leer_pendientes(limite=1, leer=None) -> int:
 def _lecturas(hash_archivo: str, dudosas: set[int], actual: str) -> dict:
     """Texto leído de cada página dudosa; None si falló; ausente si sigue en curso.
 
-    Una página dudosa sin fila nunca se encoló (lector apagado al leerla o tope de
-    páginas): cuenta como no concluyente, no como en curso.
+    Una página dudosa sin fila no se va a leer (lector apagado al leerla, tope de
+    páginas o no hacía falta): cuenta como no concluyente, no como en curso.
     """
     filas = {
         fila.pagina: fila
@@ -205,6 +249,7 @@ def _documentos(corrida: Corrida) -> list[dict]:
         documentos.append(
             {
                 "nombre": Path(entrada["nombre"]).name,
+                "hash_archivo": entrada["hash_archivo"],
                 "paginas": texto.texto.split(SEPARADOR_PAGINA),
                 "dudosas": dudosas,
                 "lecturas": _lecturas(entrada["hash_archivo"], dudosas, actual),
@@ -221,6 +266,12 @@ def _valor_de(fila: dict) -> str:
     return valor
 
 
+def _observaciones(resultado: dict) -> list[tuple[str, str]]:
+    return [
+        (fila.get("campo", ""), _valor_de(fila)) for fila in resultado.get("regla", [])
+    ]
+
+
 def anotar(corrida: Corrida, resultado: dict) -> dict:
     """El resultado con las marcas del segundo lector; sin él, el mismo resultado.
 
@@ -233,9 +284,7 @@ def anotar(corrida: Corrida, resultado: dict) -> dict:
     if not documentos:
         return resultado
     filas = resultado.get("regla", [])
-    marcas = nucleo.marcar(
-        [(fila.get("campo", ""), _valor_de(fila)) for fila in filas], documentos
-    )
+    marcas = nucleo.marcar(_observaciones(resultado), documentos)
     por_verificar = {
         (fila.get("campo"), marca["ocr"])
         for fila, marca in zip(filas, marcas, strict=True)
@@ -281,7 +330,7 @@ def ids_por_verificar(corrida: Corrida, resultado: dict) -> set[str]:
 
 
 def estado_para_sondeo(corrida: Corrida) -> str:
-    """«PENDIENTE» mientras falte alguna lectura de las fuentes de la corrida."""
+    """«PENDIENTE» mientras falte elegir o leer alguna página de la corrida."""
     if not activa() or corrida.estado != Corrida.RESULTADO:
         return "INACTIVA"
     hashes = [
@@ -290,7 +339,9 @@ def estado_para_sondeo(corrida: Corrida) -> str:
         if entrada.get("rol") != Documento.BORRADOR
     ]
     pendiente = SegundaLectura.objects.filter(
-        hash_archivo__in=hashes, version=version(), estado=SegundaLectura.PENDIENTE
+        hash_archivo__in=hashes,
+        version=version(),
+        estado__in=(SegundaLectura.EN_ESPERA, SegundaLectura.PENDIENTE),
     ).exists()
     return "PENDIENTE" if pendiente else "LISTO"
 
