@@ -235,6 +235,33 @@
               {% endfor %}
             </dl>
           {% endif %}
+          {% if resultado.extraccion.inmuebles %}
+            <h3>Inmuebles con copia literal</h3>
+            <p>Lo que inscribe la copia literal de SUNARP. Se coteja con el borrador: partida, titular actual, cuota ideal y área.</p>
+            <div class="tabla-desliza">
+              <table class="tabla tabla-arriba tabla-ancha" aria-label="Inmuebles con copia literal">
+                <thead><tr>
+                  <th scope="col">Partida</th><th scope="col">Ubicación</th>
+                  <th scope="col">Titular actual</th><th scope="col">Cuota ideal</th>
+                  <th scope="col">Área</th><th scope="col">Cargas</th>
+                  <th scope="col">Procedencia</th>
+                </tr></thead>
+                <tbody>
+                  {% for inmueble in resultado.extraccion.inmuebles %}
+                    <tr>
+                      <th scope="row">{{ inmueble.partida|default:"No detectada" }}</th>
+                      <td>{{ inmueble.ubicacion|default:"No detectada" }}</td>
+                      <td>{% for nombre, dni in inmueble.titulares %}<div>{{ nombre }} · {{ dni }}</div>{% empty %}No detectado{% endfor %}</td>
+                      <td>{% if inmueble.cuota %}{{ inmueble.cuota }} %{% else %}No detectada{% endif %}</td>
+                      <td>{% for area in inmueble.areas %}<div>{{ area }} m²</div>{% empty %}No detectada{% endfor %}</td>
+                      <td>{% if inmueble.cargas == "NO CARG/GRAV" %}Sin cargas ni gravámenes{% elif inmueble.cargas %}Con cargas o gravámenes{% else %}No detectadas{% endif %}</td>
+                      <td class="texto-chico texto-suave">{{ inmueble.fuente }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% endif %}
           {% if resultado.extraccion.menciones %}
             <h3>Menciones sin ficha</h3>
             <p>Aparecen en los documentos pero no tienen ficha en el legajo. Se verifican campo por campo, no como persona. Si es un compareciente, falta su ficha.</p>

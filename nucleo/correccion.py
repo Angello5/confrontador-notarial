@@ -17,6 +17,7 @@ _SIN_TEXTO_CORRECTO = {
     "DOMICILIO_FISCAL",
     "SUMA",
     "REMISION",
+    "COPIA_LITERAL",  # F80: el registro dice qué revisar; decide el abogado
 }
 # F30: reemplazar «CUARTA» o «50%» en todo el documento cambiaría texto ajeno.
 # F35: el domicilio de la ficha RUC viene en formato SUNAT, no en la redacción notarial.
