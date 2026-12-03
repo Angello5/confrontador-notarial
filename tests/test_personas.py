@@ -2034,3 +2034,42 @@ def test_casado_a_secas_no_toma_el_estado_civil_de_otra_persona_de_la_linea():
     obs = revisar_persona_ampliada(Catalogo((persona,)), borrador, date(2025, 1, 1))
     assert [fila["tipo"] for fila in obs] == ["CONYUGE_NO_MENCIONADO"]
     assert obs[0]["hallado"] == "Sin marcador de estado civil"
+
+
+@pytest.mark.parametrize("trato", ["", "LA SEÑORA ", "DOÑA "])
+def test_casada_con_ella_misma_es_conyuge_no_mencionado(trato):
+    """Kardex con el nombre de la persona copiado donde va el de su cónyuge."""
+    origen = Procedencia("reniec-ficticio.pdf", 1)
+    persona = Persona(
+        "ALBA LUMARIA ZAFIRO",
+        "90000011",
+        (origen,),
+        estado_civil="CASADO",
+        procedencia_estado_civil=origen,
+    )
+    borrador = (
+        "ALBA LUMARIA ZAFIRO.- DE NACIONALIDAD PERUANA, QUIEN MANIFESTO SER DE "
+        f"ESTADO CIVIL CASADA CON {trato}ALBA LUMARIA ZAFIRO, BAJO EL RÉGIMEN DE "
+        "SEPARACIÓN DE PATRIMONIOS, IDENTIFICADA CON DNI NUMERO 90000011."
+    )
+    obs = revisar_persona_ampliada(Catalogo((persona,)), borrador, date(2025, 1, 1))
+    assert [fila["tipo"] for fila in obs] == ["CONYUGE_NO_MENCIONADO"]
+    assert obs[0]["hallado"] == "El cónyuge nombrado es la misma persona"
+
+
+def test_casada_con_otra_persona_sigue_sin_observacion():
+    origen = Procedencia("reniec-ficticio.pdf", 1)
+    persona = Persona(
+        "ALBA LUMARIA ZAFIRO",
+        "90000011",
+        (origen,),
+        estado_civil="CASADO",
+        procedencia_estado_civil=origen,
+    )
+    borrador = (
+        "ALBA LUMARIA ZAFIRO.- DE NACIONALIDAD PERUANA, DE ESTADO CIVIL CASADA CON "
+        "BRUNO TELURIO NEBULOSA, IDENTIFICADA CON DNI NUMERO 90000011."
+    )
+    assert (
+        revisar_persona_ampliada(Catalogo((persona,)), borrador, date(2025, 1, 1)) == ()
+    )

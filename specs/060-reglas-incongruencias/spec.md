@@ -83,6 +83,8 @@ Ese aviso sale de la ortografía (F23), no de la capa de sentido (F61). En la de
 - **FR-031**: En la misma cláusula, los aportes deben sumar el capital, y el número de acciones por su valor nominal debe dar el capital. No se revisa si la cláusula cambia el capital (aumento, reducción) ni, para los aportes, si hay aportes en bienes.
 - **FR-032**: En la misma cláusula, los pagos anunciados con «de la siguiente forma» (o similar) deben sumar el precio, con «n cuotas de S/ x» como n veces x. Si algún grupo de los importes suma el precio, no se avisa. No se revisa si los pagos hablan de intereses o impuestos, si un saldo no trae importe ni si el precio es por metro o por unidad.
 - **FR-033**: No se comparan importes de monedas distintas.
+- **FR-034 (kardex 73808)**: «LA SUMA (TOTAL) DE S/ X …» anunciada «de la siguiente manera» con sus pagos se suma igual que el precio. Como cada pago (cheque) consta uno por uno, el aviso corrige el total: «S/ X» debe decir la suma de los pagos.
+- **FR-035 (kardex 73808)**: Un importe sin par en la minuta no se corrige con el importe más parecido de las fuentes si hay dos igual de parecidos (80,600.00 frente a 83,800.00 y 40,000.00): queda «no coincide con ninguna fuente».
 
 ### Remisiones (`REMISION`, regla nueva, severidad MEDIA)
 

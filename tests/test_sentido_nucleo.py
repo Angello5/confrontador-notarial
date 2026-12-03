@@ -504,3 +504,31 @@ def test_f69_tramos_resaltan_lo_agregado_al_final_si_no_hay_otra_diferencia():
     )
     assert [t for t, distinto in tramos_m if distinto] == ["NO"]
     assert not [t for t, distinto in tramos_p if distinto]
+
+
+def test_esta_en_tolera_palabras_pegadas_o_separadas():
+    """Kardex 73808: un nombre con las palabras pegadas en la minuta y separadas en el proyecto."""
+    pegado = (
+        "LA HIPOTECA INSCRITA EN EL ASIENTO D00003 A FAVOR DE ZELDOQUIRO ASTRAL TORNE."
+    )
+    separado = (
+        "LA HIPOTECA INSCRITA EN EL ASIENTO D00003 A FAVOR DE ZELDO QUIRO ASTRAL TORNE."
+    )
+    assert s.esta_en(pegado, s.comparable(separado))
+    assert s.esta_en(separado, s.comparable(pegado))
+    assert s.solo_lectura(pegado, separado)
+
+
+def test_palabras_pegadas_no_ocultan_una_palabra_agregada():
+    assert not s.solo_lectura(
+        "EL BIEN ESTA LIBRE DE CARGAS", "EL BIEN NO ESTA LIBRE DE CARGAS"
+    )
+    assert not s.solo_lectura("A FAVOR DE ZELDOQUIRO", "A FAVOR DE ZELDO NO QUIRO")
+
+
+def test_porcentaje_en_letras_agregado_no_cambia_el_sentido():
+    assert s.solo_lectura(
+        "LAS PARTES ACUERDAN UN INTERES MENSUAL DEL 2.5% DEL CAPITAL.",
+        "LAS PARTES ACUERDAN UN INTERES MENSUAL DEL 2.5% (DOS PUNTO CINCO POR "
+        "CIENTO) DEL CAPITAL.",
+    )
