@@ -18,6 +18,7 @@ Los usuarios validaron el sistema con casos reales y reportaron:
 - **FR-003**: Sin observación no hay corrección automática del registro, así que «Aplicar correcciones» ya no lo cambia.
 - **FR-004**: El nombre que sigue a «CASADO(A) CON» es una mención del cónyuge: nunca se empareja con el DNI de esa línea ni de esa página. El DNI queda para quien comparece o, si no se identifica, sin titular, como antes.
 - **FR-005**: Si esa misma persona comparece con su propio nombre y DNI («DOÑA Y, DE NACIONALIDAD PERUANA, … IDENTIFICADA CON … NUMERO …»), su DNI se le asigna como hasta ahora.
+- **FR-005b (kardex 73808)**: Si el primer «CASADO(A) CON» tras el nombre de la persona nombra a la misma persona, se observa `CONYUGE_NO_MENCIONADO` con «El cónyuge nombrado es la misma persona»: su cónyuge real no está en el borrador.
 - **FR-006**: Se sube la versión del catálogo para que las confrontaciones guardadas se recalculen con estas reglas.
 
 ## Decisión que reemplaza

@@ -502,3 +502,31 @@ def test_correlativo_guardado_antes_de_f79_se_ve_como_siempre():
     )
     assert aviso_de(fila) is None
     assert (fila["hallado"], fila["esperado"]) == ("C)", "B)")
+
+
+# --- Medio de pago: la suma entregada frente a los cheques (kardex 73808) ----------
+
+_ENTREGA = (
+    "MEDIO DE PAGO(1): EL NOTARIO QUE SUSCRIBE, DEJA CONSTANCIA QUE, EN ESTE ACTO LOS "
+    "MUTUANTES ENTREGAN A LA MUTUATARIA EN CALIDAD DE MUTUO DINERARIO LA SUMA DE "
+    "S/ {} (SETENTA MIL Y 00/100 SOLES) CONFORME A LA MINUTA, DE LA SIGUIENTE MANERA:\n"
+    "1.- S/ 40,000.00 (CUARENTA MIL Y 00/100 SOLES), MEDIANTE CHEQUE DE GERENCIA N° 1.\n"
+    "2.- S/ 30,000.00 (TREINTA MIL Y 00/100 SOLES), MEDIANTE CHEQUE DE GERENCIA N° 2.\n"
+    "EXPRESANDO LAS PARTES SU CONFORMIDAD."
+)
+
+
+def test_la_suma_entregada_es_la_de_los_cheques():
+    assert _obs(_ENTREGA.format("70,000.00"), "SUMA") == []
+    (obs,) = _obs(_ENTREGA.format("67,000.00"), "SUMA")
+    # los cheques constan uno por uno: lo que se corrige es el total declarado
+    assert obs.startswith("[SUMA] «S/ 67,000.00» debe decir «S/ 70,000.00»")
+    assert "los pagos suman 70,000.00 y la suma declarada es 67,000.00" in obs
+
+
+def test_monto_sin_par_no_sugiere_uno_de_dos_igual_de_parecidos():
+    """80,600.00 se parece igual a 83,800.00 que a 40,000.00: no se elige al azar."""
+    cat = Catalogo((), montos={"83,800.00", "40,000.00"})
+    avisos = _obs("SE ENTREGA LA SUMA DE S/ 80,600.00 AL CONTADO.", "MONTO", cat)
+    assert "[MONTO] «80,600.00» no coincide con ninguna fuente" in avisos
+    assert not [a for a in avisos if a.startswith("[MONTO] «80,600.00» debe decir")]

@@ -67,7 +67,7 @@ NUMEROS = frozenset(
 )
 ENLACES_CIFRA = frozenset(
     "Y CON UN UNO UNA # SOLES SOL DOLARES DOLAR AMERICANOS AMERICANO NUEVOS EUROS "
-    "CENTIMOS S/ US$ M.N".split()
+    "CENTIMOS S/ US$ M.N PUNTO POR".split()  # «DOS PUNTO DIECIOCHO POR CIENTO»
 )
 
 
@@ -189,6 +189,8 @@ def misma_palabra(p, q):
 
 
 def _iguales_salvo_lectura(x, y):
+    if "".join(x) == "".join(y):
+        return True  # «ZELDOQUIRO» y «ZELDO QUIRO»: un espacio no es contenido
     return len(x) == len(y) and all(map(misma_palabra, x, y))
 
 

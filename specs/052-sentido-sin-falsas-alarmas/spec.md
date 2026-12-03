@@ -20,6 +20,7 @@ Medición en local, solo conteos: en EXP-72136, 9 anotaciones. Comparar oración
   - las letras sueltas de lectura, salvo «Y», «O», «A», «E» y «U».
 - **FR-002**: Sigue siendo un cambio real toda palabra agregada, quitada o cambiada: en medio o en el borde de la oración, incluida una negación.
 - **FR-003**: «Y»/«O» y «NO»/«LO» ya no cuentan como la misma palabra mal leída (corrige F61).
+- **FR-003b (kardex 73808)**: Dos palabras pegadas o separadas por un espacio («ZELDOQUIRO» / «ZELDO QUIRO») son la misma lectura. Un porcentaje en letras agregado («2.5% (DOS PUNTO CINCO POR CIENTO)») no es contenido nuevo: las cifras las juzgan las reglas.
 
 ### Pantalla
 

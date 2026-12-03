@@ -1403,6 +1403,19 @@ def _genero_formulas(borrador: str, genero: str) -> list[str]:
     )
 
 
+_RE_CASADO_CON = re.compile(
+    r"CASAD[AO]\s+CON\s+(?:(?:LA|EL)\s+)?(?:(?:SEÑORA?|SRA?\.?|DOÑA|DON)\s+)?"
+)
+
+
+def _casado_consigo(resto: str, marcadores: list[str], clave: str) -> bool:
+    """¿El primer «CASADO CON» tras su nombre nombra a la misma persona?"""
+    if not marcadores or not marcadores[0].endswith(" CON"):
+        return False
+    m = _RE_CASADO_CON.search(resto)
+    return bool(m) and re.match(rf"{re.escape(clave)}(?![A-ZÑ])", resto[m.end() :])
+
+
 def revisar_persona_ampliada(
     cat: Catalogo, borrador: str, hoy: date | None = None, contractuales=()
 ) -> tuple[dict, ...]:
@@ -1471,6 +1484,12 @@ def revisar_persona_ampliada(
                 ):
                     tipo = "CONYUGE_BIEN_PROPIO"
                     hallado = "Interviene sin su cónyuge por ser bien propio"
+            elif not conyuge_de_otro and _casado_consigo(
+                resto, marcadores, _nombre_clave(persona.nombre)
+            ):
+                # Kardex 73808: su propio nombre donde va el de su cónyuge.
+                tipo = "CONYUGE_NO_MENCIONADO"
+                hallado = "El cónyuge nombrado es la misma persona"
             elif not marcadores and _CIVIL_EN_BLANCO.search(resto):
                 tipo = "ESTADO_CIVIL_DISCREPANTE"
                 hallado = "Estado civil sin rellenar"
@@ -2871,8 +2890,10 @@ def _sumas_del_capital(bloque: str) -> list[str]:
 
 
 _RE_PRECIO = re.compile(
-    r"PRECIO\b(?!\s+(?:POR|DEL?)\s+(?:CADA\s+)?(?:METRO|M2|UNIDAD)|\s+UNITARIO)"
-    rf"[^:;]{{0,160}}?(S/\.?|US\$)\s*({_CIFRA})"
+    r"(?:PRECIO\b(?!\s+(?:POR|DEL?)\s+(?:CADA\s+)?(?:METRO|M2|UNIDAD)|\s+UNITARIO)"
+    # kardex 73808: «entrega … la suma de S/ X … de la siguiente manera: 1.- S/ …»
+    r"|(?P<suma>\bLA\s+SUMA\s+(?:TOTAL\s+)?DE\b))"
+    rf"[^:;]{{0,160}}?(?P<moneda>S/\.?|US\$)\s*(?P<cifra>{_CIFRA})"
 )
 _RE_FORMA_DE_PAGO = re.compile(
     r"SIGUIENTE\s+(?:FORMA|MANERA|MODO)|(?:FORMA|MANERA|MODO)\s+SIGUIENTE"
@@ -2915,7 +2936,7 @@ def _pagos_del_precio(lineas: list[str]) -> list[str]:
     forma = _RE_FORMA_DE_PAGO.search(bloque, precio.end()) if precio else None
     if not forma or forma.start() - precio.end() > MAX_HASTA_FORMA:
         return []
-    moneda, total = precio[1].rstrip("."), _centimos(precio[2])
+    moneda, total = precio["moneda"].rstrip("."), _centimos(precio["cifra"])
     resto, *siguientes = bloque[forma.end() :].split("\n")
     items = [x for x in siguientes if _RE_ITEM.match(x) and _RE_PAGO.search(x)]
     region = "\n".join([resto, *items])
@@ -2929,6 +2950,16 @@ def _pagos_del_precio(lineas: list[str]) -> list[str]:
         or _algun_grupo_suma(map(_valor_del_pago, todos), total)
     ):
         return []
+    suma = _importe(sum(map(_valor_del_pago, pagos)))
+    if precio["suma"]:
+        # Kardex 73808: los cheques constan uno por uno; lo que falla es el total.
+        return [
+            _suma(
+                f"{moneda} {precio['cifra']}",
+                f"{moneda} {suma}",
+                f"los pagos suman {suma} y la suma declarada es {precio['cifra']}",
+            )
+        ]
     return [
         _suma(
             " + ".join(
@@ -2936,9 +2967,8 @@ def _pagos_del_precio(lineas: list[str]) -> list[str]:
                 + f"{moneda} {m['cifra']}"
                 for m in pagos
             ),
-            f"{moneda} {precio[2]}",
-            f"los pagos suman {_importe(sum(map(_valor_del_pago, pagos)))} y el "
-            f"precio es {precio[2]}",
+            f"{moneda} {precio['cifra']}",
+            f"los pagos suman {suma} y el precio es {precio['cifra']}",
         )
     ]
 
@@ -3314,8 +3344,15 @@ def revisar(
         vistos[campo].add(valor)
         if valor in cat[campo]:
             return
-        m = process.extractOne(valor, cat[campo], scorer=fuzz.ratio)
-        if m and m[1] >= 65:
+        parecidos = process.extract(valor, cat[campo], scorer=fuzz.ratio, limit=2)
+        m = parecidos[0] if parecidos else None
+        # Kardex 73808: dos importes igual de parecidos; sugerir uno sería al azar.
+        empate = (
+            campo not in ("NOMBRE", "DNI")
+            and len(parecidos) == 2
+            and parecidos[0][1] == parecidos[1][1]
+        )
+        if m and m[1] >= 65 and not empate:
             obs.append(f"[{campo}] «{valor}» debe decir «{m[0]}»{ctx}")
         elif campo in ("NOMBRE", "DNI"):
             # Nadie así en los recaudos: no se puede verificar; es aviso, no error.
