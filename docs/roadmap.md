@@ -95,6 +95,7 @@ reservada para el flujo entre dos personas.
 | **F76** | Lectura rápida de escaneos | Los escaneos se leen varias veces más rápido en el servidor, con el mismo texto y los mismos avisos. En curso: spec (`specs/057-lectura-paralela/`) | F33 | Resuelta: motor OpenVINO y lectura de páginas en paralelo, dimensionados para el Xeon de 6 núcleos; se descartan la caché por página y el clasificador de orientación |
 | **F77** | Interfaz fluida | Páginas, ventanas, avisos y estados de lectura sin saltos. Implementado; falta revisar las pantallas internas con una sesión iniciada (`specs/058-interfaz-fluida/`) | F29 | Movimiento solo con propósito, según la frecuencia de uso; sin imágenes generadas |
 | **F79** | Incongruencias con reglas y menos avisos falsos de ortografía | La numeración salteada dice qué falta, también en subnumerales, artículos y dentro de un párrafo; el reparto se suma en listas, acciones y aportes; el precio se compara con su forma de pago; se avisa si se cita una cláusula que no existe; los nombres propios ya no se marcan como erratas (`specs/060-reglas-incongruencias/`) | F30, F64 | Solo código, sin modelos. Las reglas nuevas `SUMA` y `REMISION` son MEDIA, como `CORRELATIVO` |
+| **F80** | Copia literal de SUNARP | La copia literal escaneada se lee entera, se muestra como una ficha del inmueble y se cotejan partida, titular actual, cuota ideal y área con el borrador (`specs/061-copia-literal/`) | F31, F79 | Solo código, sin modelos. `COPIA_LITERAL` es MEDIA y no corrige automáticamente |
 
 ### Pendiente fuera de las fases
 
@@ -214,6 +215,8 @@ Pendientes del mismo pedido, cada uno en su fase: sellos de abogado y número CA
 F77: interfaz fluida. El usuario pidió que la interfaz se sienta más fluida. Fundido entre páginas, botones que responden a la pulsación, ventanas y avisos con entrada y salida, y el estado de lectura de cada documento a la vista. Solo CSS y una marca en el sondeo; sin dependencias ni imágenes nuevas. Alcance en `specs/058-interfaz-fluida/`.
 
 F79: incongruencias con reglas. El usuario reportó sugerencias sin sentido (a un nombre propio, «alado») y pidió detectar un ítem que falta en una numeración y un reparto que no suma 100 %. El 2026-12-02 eligió ampliar las reglas y probar aparte un modelo generativo, fuera del ERP. Alcance en `specs/060-reglas-incongruencias/`.
+
+F80: copia literal de SUNARP. La notaría reportó que el ERP no validaba la copia literal: sus páginas escaneadas no se leían y lo leído no se cotejaba. El 2026-12-03 el usuario eligió cotejar partida, titular, cuota ideal y área, y mostrarla como ficha. Alcance en `specs/061-copia-literal/`.
 
 ## Prompts de arranque para `/speckit-specify`
 

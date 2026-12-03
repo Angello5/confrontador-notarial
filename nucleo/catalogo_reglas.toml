@@ -4,7 +4,7 @@
 # Severidades [NEEDS CLARIFICATION]: ALTA datos de validación obligatoria,
 # MEDIA reglas de persona y párrafos, BAJA lingüísticas.
 
-version = "2026.12.03-26"
+version = "2026.12.03-28"
 default_severidad = "MEDIA"
 
 [reglas.NOMBRE]
@@ -116,6 +116,11 @@ severidad = "MEDIA"
 
 [reglas.REMISION]
 descripcion = "Cláusula citada que no existe en el proyecto."
+severidad = "MEDIA"
+
+# F80
+[reglas.COPIA_LITERAL]
+descripcion = "Partida, titular, cuota ideal o área distintas de la copia literal de SUNARP."
 severidad = "MEDIA"
 
 # F35

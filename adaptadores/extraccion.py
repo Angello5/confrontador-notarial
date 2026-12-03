@@ -100,7 +100,10 @@ _FORMATO_CACHE = 3
 # 3: el salto manual <w:br/> de un .docx también separa líneas.
 # 4: el «Todo mayúsculas» (w:caps) de un .docx se aplica al texto (F39).
 # 5: la capa de texto de un PDF se lee por filas, como el OCR (F43).
-_FORMATO_TEXTO = 5
+# 6: la página escaneada con un encabezado digital se lee por OCR (copia literal).
+_FORMATO_TEXTO = 6
+# Letras y cifras de una capa que es solo encabezado o pie (SUNARP: ~90).
+MAX_ENCABEZADO = 400
 
 
 def version_extractor() -> str:
@@ -433,7 +436,12 @@ def _pdf_informe(p):
 
     with pymupdf.open(p) as doc:
         capas = [pg.get_text() for pg in doc]
-        dudosas = [i for i, txt in enumerate(capas) if capa_pdf_dudosa(txt)]
+        escaneadas = {
+            i for i, pg in enumerate(doc) if _escaneo_con_encabezado(pg, capas[i])
+        }
+        dudosas = [
+            i for i, txt in enumerate(capas) if capa_pdf_dudosa(txt) or i in escaneadas
+        ]
         if procesos() > 1 and dudosas:
             # F76: cada página escaneada se lee sola, así que el reparto no
             # cambia el resultado; el orden lo da el índice.
@@ -450,17 +458,32 @@ def _pdf_informe(p):
                     f"    pagina {i + 1}: lectura dudosa, aplicando OCR",
                     file=sys.stderr,
                 )
-                informe = _elegir_lectura(txt, next(lecturas))
+                informe = _elegir_lectura(txt, next(lecturas), i in escaneadas)
             else:
                 informe = _informe_nativo(_filas_pdf(pg), "texto_pdf")
             paginas.append(informe)
     return tuple(paginas)
 
 
-def _elegir_lectura(txt, informe):
+def _escaneo_con_encabezado(pagina, capa) -> bool:
+    """Copia literal de SUNARP: la página es una imagen y la capa de texto solo
+    trae el encabezado. Sin OCR, los asientos no se leerían nunca."""
+    if sum(c.isalnum() for c in capa) >= MAX_ENCABEZADO:
+        return False
+    area = abs(pagina.rect)
+    return any(
+        abs(rect & pagina.rect) >= area * 0.7
+        for imagen in pagina.get_images()
+        for rect in pagina.get_image_rects(imagen[0])
+    )
+
+
+def _elegir_lectura(txt, informe, escaneada=False):
     """La capa de texto dudosa se conserva si el OCR no la mejora."""
     legibles = sum(c.isalnum() for c in txt)
     recuperados = sum(c.isalnum() for c in informe["texto"])
+    if escaneada and recuperados > legibles:
+        return informe  # la capa es solo el encabezado; el contenido es la imagen
     if txt.strip() and (
         not informe["texto"].strip()
         or recuperados < legibles * 0.8

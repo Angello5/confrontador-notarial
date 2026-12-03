@@ -74,6 +74,7 @@ def pytest_sessionfinish(session, exitstatus):
             "nucleo/correccion.py",
             "nucleo/vehicular.py",
             "nucleo/sentido.py",
+            "nucleo/copia_literal.py",
             "adaptadores/__init__.py",
             "adaptadores/paginas.py",
             "adaptadores/extraccion.py",
