@@ -173,10 +173,21 @@ def test_numeracion_con_un_item_que_falta_o_se_repite(borrador, esperada):
         "SE OBLIGA A: A) PAGAR EL PRECIO PACTADO; B) ENTREGAR EL BIEN LIBRE; "
         "C) FIRMAR LA ESCRITURA.",
         "EN PRIMER LUGAR Y PRIMERA HIPOTECA; EN TERCERO, NADA.",
+        # Word numera algunos párrafos solo (2.2) y ese número no llega al texto:
+        # un salto tras un único número escrito no se avisa.
+        "SEGUNDA.- X\n2.1. UNO\n2.3 TRES\n2.4. CUATRO\n2.5 CINCO",
+        "ARTÍCULO 1.- UNO\nARTÍCULO 3.- TRES\nARTÍCULO 4.- CUATRO",
     ],
 )
 def test_numeracion_correcta_o_remision_no_avisa(borrador):
     assert _obs(borrador, "CORRELATIVO") == []
+
+
+def test_el_mismo_salto_repetido_en_el_proyecto_se_avisa_una_vez():
+    """El proyecto puede traer dos veces las mismas cláusulas (la minuta inserta):
+    es una observación con dos apariciones, no dos observaciones."""
+    bloque = "PRIMERA.- X\nSEGUNDA.- Y\n2.1 UNO\n2.2 DOS\n2.4 TRES\n"
+    assert len(_obs(bloque + bloque, "CORRELATIVO")) == 1
 
 
 def test_ordinal_mayor_que_los_conocidos_no_rompe_la_revision():
