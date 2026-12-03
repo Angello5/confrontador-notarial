@@ -4,7 +4,7 @@
 # Severidades [NEEDS CLARIFICATION]: ALTA datos de validación obligatoria,
 # MEDIA reglas de persona y párrafos, BAJA lingüísticas.
 
-version = "2026.11.11-23"
+version = "2026.12.02-24"
 default_severidad = "MEDIA"
 
 [reglas.NOMBRE]
@@ -107,6 +107,15 @@ severidad = "MEDIA"
 
 [reglas.COPROPIEDAD]
 descripcion = "Cuotas de copropiedad que no suman 100 %."
+severidad = "MEDIA"
+
+# F79
+[reglas.SUMA]
+descripcion = "Acciones, aportes o pagos que no suman el total, el capital o el precio."
+severidad = "MEDIA"
+
+[reglas.REMISION]
+descripcion = "Cláusula citada que no existe en el proyecto."
 severidad = "MEDIA"
 
 # F35
