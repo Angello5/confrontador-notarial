@@ -18,6 +18,7 @@ import re
 import unicodedata
 
 from rapidfuzz import fuzz, process
+from rapidfuzz.distance import Levenshtein
 
 VOCALES = "aeiou"
 
@@ -54,6 +55,31 @@ _LETRAS = r"[^\W\d_ºª]"  # Nº y 1ª no son palabras
 _GRAVES = str.maketrans("àèìòùÀÈÌÒÙ", "áéíóúÁÉÍÓÚ")
 # el abogado que autoriza la minuta: nombre propio fuera del A.3 y de las fuentes
 _RE_AUTORIZA = re.compile(r"AUTORIZA\s*:\s*([^,\n]{3,80}?)\s*,\s*ABOGAD[OA]", re.I)
+# F79: nombres propios por su contexto. Los validan las reglas contra las fuentes
+# o no están en ellas (el notario, la marca de un vehículo): no son castellano.
+_P = r"[A-ZÑ&'.-]+"
+_HASTA_COMA = r"([^,;:()\d\n]{1,60})"
+_RE_PROPIOS = [
+    re.compile(patron)
+    for patron in (
+        # «DON ZELDO QUIRVANTA», «NOTARIA PUBLICA ZELDA…», «ABOGADA ZELDA…»
+        r"\b(?:DON|DOÑA|SEÑOR(?:A|ES|AS)?|SRA?S?|DRA?|DOCTORA?|ABOGAD[OA]|NOTARI[OA]"
+        rf"|REGISTRADORA?)\b\.?\s+(?:PUBLIC[OA]\s+)?{_HASTA_COMA}",
+        # «ZELDO QUIRVANTA, NOTARIO DE…»
+        rf"((?:{_P}\s+){{0,5}}{_P}),?\s+(?:ABOGAD[OA]\s+)?NOTARI[OA]\b",
+        # «ZELMOR TRANZIT S.A.C.» y «EMPRESA DENOMINADA ZELMOR…»
+        rf"((?:{_P}\s+){{1,6}})(?:S\.?\s?A\.?\s?[AC]?|E\.?\s?I\.?\s?R\.?\s?L"
+        r"|S\.?\s?(?:C\.?\s?)?R\.?\s?L)\b",
+        rf"\b(?:EMPRESA|SOCIEDAD|BANCO|DENOMINAD[AO])\s+{_HASTA_COMA}",
+        r"\b(?:MARCA|MODELO|VERSION|CARROCERIA|COLOR|COMBUSTIBLE|CATEGORIA|MOTOR|SERIE)"
+        r"\s*[:.]?\s*([^,;\n]{1,40})",
+        r"\b(?:CALLE|AVENIDA|AV|JIRON|JR|PASAJE|PSJE|URBANIZACION|URB|ASENTAMIENTO HUMANO"
+        r"|PUEBLO JOVEN|CONDOMINIO|RESIDENCIAL|EDIFICIO|COOPERATIVA|ASOCIACION|SECTOR|FUNDO"
+        r"|ALAMEDA|MALECON|CARRETERA|PROLONGACION|DISTRITO|PROVINCIA|CIUDAD)\b\.?"
+        rf"\s+(?:DE\s+)?{_HASTA_COMA}",
+    )
+]
+_LARGA = 8  # F79: una palabra larga casi igual a una real es errata, no nombre
 # iniciales del digitador en la linea de cierre: «-/@/ -/@/ XYZ / -/@/»
 _RE_ENTRE_BARRAS = re.compile(r"/[^\S\n]*[^\W\d_]{2,6}[^\S\n]*(?=/)")
 
@@ -65,7 +91,24 @@ def _mezclada(w: str) -> bool:
     return "".join(re.findall(r"[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ]+", w)) != w
 
 
-def _falta(w: str, d, lemas: list[str], aceptadas: set[str]):
+def _propios(texto: str) -> set[str]:
+    """F79: palabras que están en un nombre propio por lo que las rodea."""
+    lineas = "\n".join(plano(linea).upper() for linea in texto.splitlines())
+    return {
+        p
+        for patron in _RE_PROPIOS
+        for m in patron.finditer(lineas)
+        for p in re.findall(r"[A-ZÑ]{3,}", m[1])
+    }
+
+
+def _parecida(base: str, lemas: list[str]) -> tuple[str, int] | None:
+    """(palabra del diccionario, letras de diferencia) más parecida a ``base``."""
+    m = process.extractOne(base, lemas, scorer=fuzz.ratio)
+    return (m[0], Levenshtein.distance(base, plano(m[0]))) if m else None
+
+
+def _falta(w: str, d, lemas: list[str], aceptadas: set[str], propios: set[str]):
     """(palabra, motivo, sugerencia) si ``w`` no es castellano válido; si no, None."""
     # la minúscula intercalada la reporta redaccion, sin límite de largo (lA).
     # Se consulta TAL CUAL antes que en minúscula: hunspell acepta el nombre
@@ -87,8 +130,14 @@ def _falta(w: str, d, lemas: list[str], aceptadas: set[str]):
     ):
         # sin tilde: si alguna forma tildada existe, es la convención de mayúsculas
         return None
-    m = process.extractOne(base, lemas, scorer=fuzz.ratio)
-    return (w, "no existe en castellano", m[0] if m and m[1] >= 75 else "?")
+    parecida = _parecida(base, lemas)
+    if base.upper() in propios and not (
+        parecida and len(base) >= _LARGA and parecida[1] == 1
+    ):
+        return None
+    # F79: más lejos, la palabra del diccionario no tiene que ver («NILTON», «nailon»)
+    cerca = parecida and parecida[1] <= (1 if len(base) <= 6 else 2)
+    return (w, "no existe en castellano", parecida[0] if cerca else "?")
 
 
 def revisar(
@@ -107,7 +156,8 @@ def revisar(
     }
     sin_iniciales = _RE_ENTRE_BARRAS.sub("/", texto)
     palabras = dict.fromkeys(re.findall(rf"{_LETRAS}{{3,}}", sin_iniciales))
-    return [f for w in palabras if (f := _falta(w, d, lemas, aceptadas))]
+    propios = _propios(texto)
+    return [f for w in palabras if (f := _falta(w, d, lemas, aceptadas, propios))]
 
 
 # F23: gramatica y redaccion con reglas cerradas. Lo completo necesita un motor

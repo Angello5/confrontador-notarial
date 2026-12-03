@@ -109,6 +109,15 @@ severidad = "MEDIA"
 descripcion = "Cuotas de copropiedad que no suman 100 %."
 severidad = "MEDIA"
 
+# F79
+[reglas.SUMA]
+descripcion = "Acciones, aportes o pagos que no suman el total, el capital o el precio."
+severidad = "MEDIA"
+
+[reglas.REMISION]
+descripcion = "Cláusula citada que no existe en el proyecto."
+severidad = "MEDIA"
+
 # F35
 [reglas.RAZON_SOCIAL]
 descripcion = "Razón social distinta de la de la ficha RUC de los recaudos."
