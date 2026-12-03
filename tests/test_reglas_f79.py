@@ -541,3 +541,16 @@ def test_monto_sin_par_no_sugiere_uno_de_dos_igual_de_parecidos():
     avisos = _obs("SE ENTREGA LA SUMA DE S/ 80,600.00 AL CONTADO.", "MONTO", cat)
     assert "[MONTO] «80,600.00» no coincide con ninguna fuente" in avisos
     assert not [a for a in avisos if a.startswith("[MONTO] «80,600.00» debe decir")]
+
+
+@pytest.mark.parametrize(
+    "codigo", ["999-2026-QXZ/D", "QXZ-999", "0001-2026-QXZ", "N° 12/QXZ"]
+)
+def test_letras_de_un_codigo_no_son_errata(codigo):
+    """Kardex 73683: «RESOLUCION NUMERO 999-2026-QXZ/D»: QXZ es parte del código."""
+    assert _ortografia(f"CONSTANCIA {codigo} DE LA NOTARIA") == []
+
+
+def test_una_errata_suelta_de_pocas_letras_se_sigue_señalando():
+    """«LAP REPRESENTACION» sí es una errata, aunque se parezca a una sigla."""
+    assert [w for w, _, _ in _ortografia("CONSTANCIA LAP VENTA")] == ["LAP"]

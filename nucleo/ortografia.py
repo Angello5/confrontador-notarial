@@ -81,6 +81,9 @@ _RE_PROPIOS = [
 ]
 _LARGA = 8  # F79: una palabra larga casi igual a una real es errata, no nombre
 # iniciales del digitador en la linea de cierre: «-/@/ -/@/ XYZ / -/@/»
+# Kardex 73683: letras de un código con cifras («999-2026-QXZ/D», «QXZ-999»).
+# Lineal: solo empieza al inicio de una palabra y no retrocede (++).
+_RE_CODIGO = re.compile(r"(?<![\w.])[\w.]++(?:[-/][\w.]++)+")
 _RE_ENTRE_BARRAS = re.compile(r"/[^\S\n]*[^\W\d_]{2,6}[^\S\n]*(?=/)")
 
 
@@ -154,7 +157,10 @@ def revisar(
         for m in _RE_AUTORIZA.finditer(texto)
         for p in re.findall(rf"{_LETRAS}+", m[1])
     }
-    sin_iniciales = _RE_ENTRE_BARRAS.sub("/", texto)
+    sin_iniciales = _RE_CODIGO.sub(
+        lambda m: " " if any(c.isdigit() for c in m[0]) else m[0],
+        _RE_ENTRE_BARRAS.sub("/", texto),
+    )
     palabras = dict.fromkeys(re.findall(rf"{_LETRAS}{{3,}}", sin_iniciales))
     propios = _propios(texto)
     return [f for w in palabras if (f := _falta(w, d, lemas, aceptadas, propios))]
