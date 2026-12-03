@@ -118,6 +118,11 @@ severidad = "MEDIA"
 descripcion = "Cláusula citada que no existe en el proyecto."
 severidad = "MEDIA"
 
+# F80
+[reglas.COPIA_LITERAL]
+descripcion = "Partida, titular, cuota ideal o área distintas de la copia literal de SUNARP."
+severidad = "MEDIA"
+
 # F35
 [reglas.RAZON_SOCIAL]
 descripcion = "Razón social distinta de la de la ficha RUC de los recaudos."

@@ -212,6 +212,46 @@ def test_capa_residual_corta_cede_ante_ocr_dudoso_mas_completo(tmp_path, monkeyp
     assert extraccion._pdf_informe(ruta)[0]["texto"] == ocr
 
 
+_ENCABEZADO = (
+    "Solicitud N : 2026 - 0000000  pagina 2 de 5  LIMA\n"
+    "Fecha Impresion : 01/01/2026 00:00:00  Partida Registral N: 90000000"
+)
+
+
+def _pagina_escaneada_con_encabezado(ruta, texto=_ENCABEZADO):
+    """Copia literal: imagen de página completa y una línea de texto digital."""
+    buffer = io.BytesIO()
+    Image.new("RGB", (60, 80), "white").save(buffer, format="PNG")
+    with pymupdf.open() as doc:
+        pagina = doc.new_page()
+        pagina.insert_image(pagina.rect, stream=buffer.getvalue())
+        pagina.insert_text((72, 40), texto)
+        doc.save(ruta)
+
+
+def test_pagina_escaneada_con_encabezado_digital_se_lee_por_ocr(tmp_path, monkeypatch):
+    ruta = tmp_path / "copia-literal-ficticia.pdf"
+    _pagina_escaneada_con_encabezado(ruta)
+    asiento = "ASIENTO D00009 HIPOTECA A FAVOR DE ZELDO QUIRO POR S/ 12,345.00 " * 3
+    monkeypatch.setattr(
+        extraccion,
+        "ocr_informe",
+        lambda _: {"texto": asiento, "requiere_revision": True},
+    )
+    assert extraccion._pdf_informe(ruta)[0]["texto"] == asiento
+
+
+def test_pagina_digital_con_fondo_de_imagen_no_usa_ocr(tmp_path, monkeypatch):
+    ruta = tmp_path / "membrete-ficticio.pdf"
+    _pagina_escaneada_con_encabezado(
+        ruta, "\n".join(["Texto ficticio de una escritura digital."] * 20)
+    )
+    llamadas = []
+    monkeypatch.setattr(extraccion, "ocr_informe", lambda _: llamadas.append(1))
+    assert extraccion._pdf_informe(ruta)[0]["metodo"] == "texto_pdf"
+    assert not llamadas
+
+
 # ── F33 · Rendimiento del OCR ────────────────────────────────────────────────
 
 

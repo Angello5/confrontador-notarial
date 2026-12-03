@@ -35,7 +35,7 @@ from django.urls import reverse
 from .bloqueos import exclusivo
 
 from adaptadores import diccionario, docx_corregido, extraccion, paginas
-from nucleo import correccion, ortografia, vehicular, verificar
+from nucleo import copia_literal, correccion, ortografia, vehicular, verificar
 
 from .models import Corrida, DecisionCorreccion, Documento, Expediente, TextoExtraido
 
@@ -85,6 +85,7 @@ _CON_SUGERENCIA = {
     "CORRELATIVO",
     "SUMA",
     "REMISION",
+    "COPIA_LITERAL",
 }
 _RE_DETALLE = re.compile(r"^\s+\((?P<detalle>.*)\)\s*$")
 # F39: el aviso de persona sin ficha conserva cómo escribe la minuta el nombre
@@ -1338,6 +1339,18 @@ def confrontar_borrador(
                 )
                 for regla in reglas
             ]
+    # F80: la copia literal de SUNARP del inmueble, contra el borrador.
+    inmuebles = [
+        inmueble
+        for documento in fuentes_documentos
+        if (
+            inmueble := copia_literal.leer(
+                documento.nombre_original, documento.texto_extraido.texto
+            )
+        )
+    ]
+    reglas.extend(copia_literal.revisar(inmuebles, texto_borrador))
+    extraccion["inmuebles"] = [inmueble._asdict() for inmueble in inmuebles]
     reglas, observaciones_personas = verificar.sin_ficha_por_persona(
         reglas, observaciones_personas
     )
@@ -2011,6 +2024,7 @@ _REVISE = {
     "CORRELATIVO": "Revise la numeración.",
     "SUMA": "Revise los importes.",
     "REMISION": "Revise la cláusula citada.",
+    "COPIA_LITERAL": "Revise el dato con la copia literal.",
 }
 # Frases que el adaptador guarda como «esperado» (parsear_observacion_regla).
 _FRASES_AVISO = {
