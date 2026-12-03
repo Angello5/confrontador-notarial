@@ -403,7 +403,8 @@ def test_palabra_de_las_fuentes_no_se_marca_por_ortografia(
         expediente_confrontacion,
         Documento.BORRADOR,
         "borrador-f23.txt",
-        _BORRADOR_F23 + "\nFUNDO QUIRVANTA  ZELMORIND",
+        # F79: fuera de la dirección; tras «FUNDO» sería un nombre propio
+        _BORRADOR_F23 + "\nFUNDO QUIRVANTA\nCONTRATO  ZELMORIND",
     )
     monkeypatch.setattr(
         "expedientes.services.diccionario.diccionario",

@@ -65,8 +65,10 @@ def test_correlativos_de_clausulas_e_incisos_reiniciados():
         "A) INCISO DE LA SIGUIENTE CLAUSULA\n"
     )
     assert _observaciones("MINUTA FICTICIA", borrador, "CORRELATIVO") == [
-        "[CORRELATIVO] «C)» debe decir «B)»   (cláusula PRIMERA)",
-        "[CORRELATIVO] «CLAUSULA TERCERA:» debe decir «CLAUSULA SEGUNDA:»",
+        "[CORRELATIVO] «C)» debe decir «B)»   "
+        "(falta B: después de A viene C; cláusula PRIMERA)",
+        "[CORRELATIVO] «CLAUSULA TERCERA:» debe decir «CLAUSULA SEGUNDA:»   "
+        "(falta SEGUNDA: después de PRIMERA viene TERCERA)",
     ]
 
 
@@ -80,7 +82,8 @@ def test_correlativo_continua_la_numeracion_aunque_cambie_el_genero():
         "SEPTIMA: FIRMA\n"
     )
     assert _observaciones("MINUTA FICTICIA", borrador, "CORRELATIVO") == [
-        "[CORRELATIVO] «SEPTIMA:» debe decir «SEXTA:»",
+        "[CORRELATIVO] «SEPTIMA:» debe decir «SEXTA:»   "
+        "(falta SEXTA: después de QUINTA viene SEPTIMA)",
     ]
 
 
@@ -95,7 +98,8 @@ def test_inciso_con_guion_sin_espacio_sigue_la_secuencia():
         "2.5 NO ES UN INCISO\n"
     )
     assert _observaciones("MINUTA FICTICIA", borrador, "CORRELATIVO") == [
-        "[CORRELATIVO] «3)» debe decir «2)»   (cláusula PRIMERA)",
+        "[CORRELATIVO] «3)» debe decir «2)»   "
+        "(falta 2: después de 1 viene 3; cláusula PRIMERA)",
     ]
 
 
@@ -226,8 +230,10 @@ def test_clausula_con_titulo_sin_signo_cuenta_en_la_numeracion():
         "CLAUSULA SETIMA ALCANCE DE LA HIPOTECA.", "CLAUSULA NOVENA ALCANCE."
     )
     assert _observaciones("MINUTA FICTICIA", salto, "CORRELATIVO") == [
-        "[CORRELATIVO] «CLAUSULA NOVENA» debe decir «CLAUSULA SEPTIMA»",
-        "[CORRELATIVO] «CLAUSULA OCTAVA:» debe decir «CLAUSULA DECIMA:»",
+        "[CORRELATIVO] «CLAUSULA NOVENA» debe decir «CLAUSULA SEPTIMA»   "
+        "(falta SEPTIMA: después de SEXTA viene NOVENA)",
+        "[CORRELATIVO] «CLAUSULA OCTAVA:» debe decir «CLAUSULA DECIMA:»   "
+        "(después de NOVENA viene OCTAVA)",
     ]
 
 

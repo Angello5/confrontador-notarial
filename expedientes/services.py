@@ -78,7 +78,15 @@ _RE_DEBE_DECIR = re.compile(
 )
 _RE_MOTIVO_CARATULA = re.compile(r"\s+(?P<motivo>\(caratula\))\s*$", re.IGNORECASE)
 # F64: lo que dice la minuta y la sugerencia, al final de estas observaciones
-_CON_SUGERENCIA = {"NUMERO_EN_LETRAS", "AREA", "COPROPIEDAD"}
+# F79: o qué falta en la numeración y cuánto suma
+_CON_SUGERENCIA = {
+    "NUMERO_EN_LETRAS",
+    "AREA",
+    "COPROPIEDAD",
+    "CORRELATIVO",
+    "SUMA",
+    "REMISION",
+}
 _RE_DETALLE = re.compile(r"^\s+\((?P<detalle>.*)\)\s*$")
 # F39: el aviso de persona sin ficha conserva cómo escribe la minuta el nombre
 _RE_MINUTA_DICE = re.compile(r"; la minuta dice «[^»]*»")
@@ -2002,6 +2010,12 @@ _AVISOS = {
         "Sin titular en los recaudos",
     ),
 }
+# F79: estas observaciones dicen al final qué falta o cuánto suma.
+_REVISE = {
+    "CORRELATIVO": "Revise la numeración.",
+    "SUMA": "Revise los importes.",
+    "REMISION": "Revise la cláusula citada.",
+}
 # Frases que el adaptador guarda como «esperado» (parsear_observacion_regla).
 _FRASES_AVISO = {
     "No coincide con ninguna fuente": (
@@ -2111,6 +2125,21 @@ def _cambio(fila):
     return {"dice": tramos_dice, "debe": tramos_debe}
 
 
+def _aviso_de_detalle(campo, hallado, fila):
+    """F79: numeración, sumas y remisiones dicen al final qué falta o cuánto suma;
+    None si no lo dicen («(cláusula PRIMERA)» es el de las guardadas antes)."""
+    detalle = fila.get("detalle") or ""
+    if campo not in _REVISE or not detalle or detalle.startswith("cláusula "):
+        return None
+    que, _, donde = detalle.partition("; cláusula ")
+    lista = que[:1].upper() + que[1:] + (f" (cláusula {donde})" if donde else "")
+    return {
+        "borrador": hallado,
+        "verificar": f"{lista}. {_REVISE[campo]}",
+        "lista": lista,
+    }
+
+
 def aviso_de(fila):
     """F60: qué hay en el borrador, qué verificar y la línea de la lista de un
     aviso que no es una corrección; None si «Dice / Debe decir» tiene sentido."""
@@ -2118,8 +2147,10 @@ def aviso_de(fila):
     hallado, esperado = fila.get("hallado") or "", fila.get("esperado") or ""
     nombre, _, dato = hallado.partition(": ")
     fuente, _, valor = esperado.partition(": ")
-    if sugerencia := _aviso_con_sugerencia(campo, hallado, esperado, fila):
-        return sugerencia
+    if aviso := _aviso_con_sugerencia(
+        campo, hallado, esperado, fila
+    ) or _aviso_de_detalle(campo, hallado, fila):
+        return aviso
     fijo = _AVISOS.get(campo) or _FRASES_AVISO.get(esperado)
     if fijo:
         verificar, rotulo = fijo
