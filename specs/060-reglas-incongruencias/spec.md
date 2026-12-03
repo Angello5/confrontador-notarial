@@ -66,6 +66,8 @@ Ese aviso sale de la ortografía (F23), no de la capa de sentido (F61). En la de
 | Ordinales en el mismo párrafo | `PRIMERO, QUE …; SEGUNDO, QUE …; CUARTO, QUE …` |
 
 - **FR-011**: Una serie nueva (subnumeral, artículo o cláusula con número, en el mismo párrafo) solo se revisa si empieza en 1 y solo se avisa por un salto de hasta tres o por un número repetido. Así no se confunden decimales, citas de leyes ni remisiones («las cláusulas primera, segunda y cuarta»).
+- **FR-013** (corrección del 2026-12-03): en subnumerales y en artículos o cláusulas con número, un salto que llega tras un único número escrito no se avisa. Word puede numerar solo algunos párrafos (un «2.2» automático entre un «2.1.» y un «2.3» escritos a mano) y esa numeración no llega al texto leído del `.docx`. Un número repetido se sigue avisando.
+- **FR-014** (corrección del 2026-12-03): si el proyecto repite las mismas cláusulas (por ejemplo, la minuta inserta), la misma observación de numeración o de suma sale una sola vez; la pantalla ya muestra sus apariciones («Aparición 1 de 2»).
 - **FR-012**: El aviso dice qué falta: «Falta TERCERO: después de SEGUNDO viene CUARTO» o «CUARTO se repite». Las observaciones ya guardadas se ven como siempre.
 
 ### Reparto (`COPROPIEDAD`)
@@ -126,6 +128,10 @@ Sin cambios de permisos, datos ni dependencias. Las pruebas usan solo nombres y 
 | Palabras desconocidas en kardex | 12 | 10 |
 | Palabras desconocidas en transferencia vehicular | 49 | 34 |
 | De ellas, con sugerencia | 60 | 27 |
+
+**2026-12-03, en la pantalla de la demo:** los 5 avisos del salto de 2.1 a 2.3 eran falsos. El 2.2 lo numera Word solo (numeración automática) y ese número no llega al texto. FR-013 los quita; el aviso de una cláusula que falta («falta CUARTA: después de TERCERA viene QUINTA», regla de F30) es real: ese proyecto pasa de la TERCERA a la QUINTA.
+
+Pendiente: leer la numeración automática de Word al extraer el `.docx`, para que el texto diga lo que se imprime (como F39 con las mayúsculas). Cambia la versión del extractor, así que habría que volver a leer los documentos.
 
 Con 16 documentos `.docx` autorizados de un equipo local, la numeración pasa de 1 a 3 avisos (los 2 nuevos, el mismo salto de 2.1 a 2.3: el documento no tiene un rótulo 2.2) y no hay avisos de reparto, sumas ni remisiones.
 
