@@ -10,8 +10,9 @@ from nucleo.ortografia import redaccion, revisar
     ("texto", "esperado"),
     [
         ("EL PRECIO DE DE LA COMPRA", [("DE DE", "palabra repetida", "DE")]),
-        ("ALBA , VENDEDORA", [("ALBA ,", "espacio antes de signo", "ALBA,")]),
-        ("CONSTE .", [("CONSTE .", "espacio antes de signo", "CONSTE.")]),
+        # el espacio antes de «,» o «.» ya no se marca: inflaba la lista (spec 017 FR-004)
+        ("ALBA , VENDEDORA", []),
+        ("CONSTE .", []),
         (
             "LA VENTA (SEGUN MINUTA ES LIBRE",
             [("LA VENTA (SEGUN MINUTA ES LIBRE", "falta cerrar el paréntesis", "?")],

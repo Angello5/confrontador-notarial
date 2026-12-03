@@ -178,7 +178,6 @@ _GRAMATICALES = frozenset(
 )
 _REGLAS = (
     (rf"\b({_PALABRA}+)[^\S\n]+(\1)\b", "palabra repetida"),
-    (rf"{_PALABRA}+ +(?:[,;:]|\.(?!\.))", "espacio antes de signo"),
     (rf"\b(EL|DEL|AL|LA)[^\S\n]+({_PALABRA}+)\b", "concordancia de artículo"),
 )
 
@@ -187,8 +186,6 @@ def _sugerencia(motivo: str, m) -> str | None:
     """Corrección de cada regla cerrada; None si la coincidencia no es error."""
     if motivo == "palabra repetida":
         return m[1] if m[1].upper() in _GRAMATICALES else None
-    if motivo == "espacio antes de signo":
-        return m[0].split()[0] + m[0][-1]
     articulo, nombre = m[1].upper(), plano(m[2]).upper()
     if nombre not in (_MASCULINOS if articulo == "LA" else _FEMENINOS):
         return None

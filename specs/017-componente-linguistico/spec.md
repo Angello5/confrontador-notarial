@@ -21,7 +21,7 @@
 - **FR-003 (no disponible)**: Si el diccionario no está aprovisionado, la confrontación NO se bloquea: `resultado["linguistico_aviso"]` = «Ortografía y tildes no disponibles: falta aprovisionar el diccionario es_PE.»; la ortografía queda vacía y las demás capas, incluida FR-004, siguen. Sin aviso, la clave vale `""`.
 - **FR-004 (gramática y redacción)**: Reglas deterministas locales en `nucleo/ortografia.py::redaccion(texto, protegidos)`, que devuelve tuplas `(fragmento, motivo, sugerencia)` como `revisar`:
   - palabra repetida consecutiva de 2 o más letras, sin distinguir mayúsculas («DE DE») → «palabra repetida», sugerencia la palabra una vez;
-  - espacio entre una palabra y `,` `;` `:` o `.` (salvo puntos suspensivos o de relleno `...`) → «espacio antes de signo»;
+  - ~~espacio entre una palabra y `,` `;` `:` o `.` → «espacio antes de signo»~~: retirada, porque la mayoría de esos hallazgos era ruido de tipeo que inflaba la lista sin afectar el contenido de la escritura;
   - paréntesis, comillas dobles `"`, `«»` o `“”` sin cerrar en una cláusula (cláusula = línea no vacía del borrador) → «paréntesis sin cerrar» / «comillas sin cerrar» (desde F58, motivo y fragmento concretos: ver `specs/033-linguistico-tipeo/spec.md`);
   - concordancia de artículo `EL`/`DEL`/`AL`/`LA` con una lista cerrada de sustantivos frecuentes en escrituras: femeninos `CLAUSULA`, `PARTIDA`, `ESCRITURA`, `MINUTA`, `VENDEDORA`, `COMPRADORA`, `PROPIEDAD`, `SOCIEDAD`; masculinos `CONTRATO`, `INMUEBLE`, `PRECIO`, `PREDIO`, `VENDEDOR`, `COMPRADOR` (sin distinguir tildes) → «concordancia de artículo».
   Sus filas se añaden a `resultado["ortografia"]` tras las de ortografía, en orden de aparición.
