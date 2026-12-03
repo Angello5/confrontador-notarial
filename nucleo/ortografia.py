@@ -81,6 +81,9 @@ _RE_PROPIOS = [
 ]
 _LARGA = 8  # F79: una palabra larga casi igual a una real es errata, no nombre
 # iniciales del digitador en la linea de cierre: «-/@/ -/@/ XYZ / -/@/»
+# Kardex 73683: letras de un código con cifras («999-2026-QXZ/D», «QXZ-999»).
+# Un solo bucle (lineal); cifra y separador se exigen en _sin_codigo.
+_RE_CODIGO = re.compile(r"[\w.][\w./-]*")
 _RE_ENTRE_BARRAS = re.compile(r"/[^\S\n]*[^\W\d_]{2,6}[^\S\n]*(?=/)")
 
 
@@ -140,6 +143,12 @@ def _falta(w: str, d, lemas: list[str], aceptadas: set[str], propios: set[str]):
     return (w, "no existe en castellano", parecida[0] if cerca else "?")
 
 
+def _sin_codigo(m: re.Match) -> str:
+    t = m[0]
+    es_codigo = ("-" in t or "/" in t) and any(c.isdigit() for c in t)
+    return " " if es_codigo else t
+
+
 def revisar(
     texto: str, d, lemas: list[str], lista: set[str], extra: set[str] = frozenset()
 ) -> list[tuple[str, str, str]]:
@@ -154,7 +163,10 @@ def revisar(
         for m in _RE_AUTORIZA.finditer(texto)
         for p in re.findall(rf"{_LETRAS}+", m[1])
     }
-    sin_iniciales = _RE_ENTRE_BARRAS.sub("/", texto)
+    sin_iniciales = _RE_CODIGO.sub(
+        _sin_codigo,
+        _RE_ENTRE_BARRAS.sub("/", texto),
+    )
     palabras = dict.fromkeys(re.findall(rf"{_LETRAS}{{3,}}", sin_iniciales))
     propios = _propios(texto)
     return [f for w in palabras if (f := _falta(w, d, lemas, aceptadas, propios))]
