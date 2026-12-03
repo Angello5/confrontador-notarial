@@ -2956,9 +2956,13 @@ def _sumas(destino: str) -> list[str]:
 
 RE_CITA = re.compile(rf"CLAUSULAS?\s+({_ORDINAL}(?:(?:\s*,\s*|\s+[YE]\s+){_ORDINAL})*)")
 # «DEL CONTRATO DE PRESTAMO»: la cláusula es de otro documento.
-_RE_OTRO_DOCUMENTO = re.compile(
-    r"\s+(?:DEL?|DE\s+L[AO]S?)\s+(?!(?:LA\s+)?PRESENTE|EST[EA]\b)"
-)
+_RE_DE = re.compile(r"\s+DE(?:L|\s+L[AO]S?)?\s+([A-ZÑ]+)")
+_ESTE_DOCUMENTO = frozenset({"PRESENTE", "ESTE", "ESTA"})
+
+
+def _de_otro_documento(texto: str, fin: int) -> bool:
+    m = _RE_DE.match(texto, fin)
+    return bool(m) and m[1] not in _ESTE_DOCUMENTO
 
 
 def _clausulas_existentes(lineas: list[str]) -> set[int]:
@@ -2986,7 +2990,7 @@ def _remisiones(destino: str) -> list[str]:
     citadas = dict.fromkeys(
         re.sub(r"\s+", " ", ordinal)
         for m in RE_CITA.finditer(texto)
-        if not _RE_OTRO_DOCUMENTO.match(texto, m.end())
+        if not _de_otro_documento(texto, m.end())
         for ordinal in re.findall(_ORDINAL, m[1])
     )
     ultima = max(existentes)

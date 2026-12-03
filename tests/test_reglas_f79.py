@@ -201,7 +201,8 @@ def test_porcentajes_en_letras_se_leen_desde_la_cuota_anterior(ultima):
     if ultima == "CUARENTA":
         assert avisos == []
     else:
-        assert len(avisos) == 1 and "las cuotas suman 95 %" in avisos[0]
+        (obs,) = avisos
+        assert "las cuotas suman 95 %" in obs
 
 
 _LISTAS = {
@@ -306,7 +307,8 @@ def test_acciones_aportes_y_capital_cuadran(cambios, detalle):
     if detalle is None:
         assert avisos == []
     else:
-        assert len(avisos) == 1 and avisos[0].endswith(f"({detalle})")
+        (obs,) = avisos
+        assert obs.endswith(f"({detalle})")
 
 
 @pytest.mark.parametrize(
@@ -437,7 +439,8 @@ def test_sin_clausulas_reconocidas_no_se_revisan_las_citas():
 
 def test_las_clausulas_citadas_en_grupo_se_revisan_una_por_una():
     avisos = _obs(_CLAUSULAS.format("SEGUNDA Y SEXTA"), "REMISION")
-    assert len(avisos) == 1 and "cita la cláusula SEXTA" in avisos[0]
+    (obs,) = avisos
+    assert "cita la cláusula SEXTA" in obs
 
 
 # --- Común --------------------------------------------------------------------------

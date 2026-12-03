@@ -2121,6 +2121,21 @@ def _cambio(fila):
     return {"dice": tramos_dice, "debe": tramos_debe}
 
 
+def _aviso_de_detalle(campo, hallado, fila):
+    """F79: numeración, sumas y remisiones dicen al final qué falta o cuánto suma;
+    None si no lo dicen («(cláusula PRIMERA)» es el de las guardadas antes)."""
+    detalle = fila.get("detalle") or ""
+    if campo not in _REVISE or not detalle or detalle.startswith("cláusula "):
+        return None
+    que, _, donde = detalle.partition("; cláusula ")
+    lista = que[:1].upper() + que[1:] + (f" (cláusula {donde})" if donde else "")
+    return {
+        "borrador": hallado,
+        "verificar": f"{lista}. {_REVISE[campo]}",
+        "lista": lista,
+    }
+
+
 def aviso_de(fila):
     """F60: qué hay en el borrador, qué verificar y la línea de la lista de un
     aviso que no es una corrección; None si «Dice / Debe decir» tiene sentido."""
@@ -2128,18 +2143,10 @@ def aviso_de(fila):
     hallado, esperado = fila.get("hallado") or "", fila.get("esperado") or ""
     nombre, _, dato = hallado.partition(": ")
     fuente, _, valor = esperado.partition(": ")
-    if sugerencia := _aviso_con_sugerencia(campo, hallado, esperado, fila):
-        return sugerencia
-    detalle = fila.get("detalle") or ""
-    # «(cláusula PRIMERA)» es el detalle de las guardadas antes de F79
-    if campo in _REVISE and detalle and not detalle.startswith("cláusula "):
-        que, _, donde = detalle.partition("; cláusula ")
-        lista = que[:1].upper() + que[1:] + (f" (cláusula {donde})" if donde else "")
-        return {
-            "borrador": hallado,
-            "verificar": f"{lista}. {_REVISE[campo]}",
-            "lista": lista,
-        }
+    if aviso := _aviso_con_sugerencia(
+        campo, hallado, esperado, fila
+    ) or _aviso_de_detalle(campo, hallado, fila):
+        return aviso
     fijo = _AVISOS.get(campo) or _FRASES_AVISO.get(esperado)
     if fijo:
         verificar, rotulo = fijo
