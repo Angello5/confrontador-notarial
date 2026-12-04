@@ -6,6 +6,7 @@ del tamaño de la página; no decide nada del negocio.
 """
 
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -29,7 +30,11 @@ def a_pdf(original: Path, destino: Path) -> Path:
             admitidos=CONVERTIBLES,
             timeout=TIEMPO_CONVERSION,
         )
-        os.replace(salida, destino)
+        # Copiar, no mover: el archivo nuevo hereda los permisos de la carpeta
+        # final. Desde Python 3.13 la temporal es privada en Windows.
+        parcial = Path(tmp).with_suffix(".parcial")
+        shutil.copyfile(salida, parcial)
+        os.replace(parcial, destino)
     return destino
 
 
