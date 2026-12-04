@@ -84,9 +84,10 @@ y el reconocedor `latin_PP-OCRv5_rec_mobile_infer.onnx` de
 Ambos se descargan y verifican en el paso `Verify public test resources` del CI;
 la ejecución del ERP solo usa los archivos locales. El diccionario es_PE se fija al commit
 `32b006a2c22a4ac7e8ed3f03346f7b3d85a970a4` de LibreOffice/dictionaries.
-Antes de los tests, ejecutar el paso `Verify public test resources` de
-`.github/workflows/ci.yml`, que aprovisiona únicamente esos recursos públicos y
-comprueba los SHA-256 de ambos modelos y del diccionario. Después:
+Antes de los tests, ejecutar `python manage.py descargar_modelos` (F81; es el
+paso `Verify public test resources` de `.github/workflows/ci.yml`), que
+aprovisiona únicamente esos recursos públicos y comprueba los SHA-256 de ambos
+modelos y del diccionario. Después:
 
 ```bash
 python scripts/generar_fixtures.py

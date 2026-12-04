@@ -75,6 +75,17 @@ Sync Impact Report
   waitress es el despliegue vigente. Reemplaza lo decidido en 2.1.0 (F63) y
   2.2.0 (F8)
 - Fecha: 2026-11-14
+- Version: 2.3.0 → 2.4.0 (MINOR: cambia de forma material una restricción
+  técnica y se amplían, sin redefinirlos, los principios I y IV de «el
+  servidor» a «los equipos del ERP»)
+- Principios modificados: I (la capa de sentido corre en los equipos del ERP)
+  y IV (el texto no sale de los equipos del ERP). Restricciones técnicas: un
+  worker por equipo, principal en una PC del dominio y respaldo en el
+  servidor, con los archivos en carpetas compartidas del servidor
+- Motivo: F81. La PC de la notaría lee los escaneos cinco veces más rápido que
+  el servidor; el usuario decidió el 2026-12-04 que sea el worker principal y
+  que el servidor procese solo cuando la PC no está activa
+- Fecha: 2026-12-04
 - TODO pendientes: ninguno.
 -->
 
@@ -102,19 +113,19 @@ la minuta y los documentos del cliente, y señalar las diferencias.
 - La capa de sentido es la única que usa modelos, con estas condiciones:
   - Solo modelos de clasificación no generativos (análisis gramatical,
     emparejamiento de oraciones e inferencia de lenguaje natural) que corren en
-    el servidor, en CPU y sin red.
+    los equipos del ERP (restricción «Despliegue»), en CPU y sin red.
   - Versiones fijas: cada archivo de modelo tiene su SHA-256 en un manifiesto
     versionado, se verifica antes de cargarlo y la versión queda registrada en
     cada análisis.
   - Sin autoridad: no decide los datos del Anexo A.3, no cambia los hallazgos
     ni la huella de la corrida y no escribe en el documento. Sus anotaciones
     van en una sección propia, como apoyo a la revisión del abogado.
-  - Reproducible: en el mismo servidor, con los mismos modelos y la misma
+  - Reproducible: en el mismo equipo, con los mismos modelos y la misma
     entrada, da las mismas anotaciones (hilos fijos, sin muestreo).
   - Interruptor: apagada por defecto. Apagada, el ERP se comporta exactamente
     como sin ella.
   - Sus dependencias van aparte (`requirements-sentido.txt`) y solo se
-    instalan en el servidor que la activa.
+    instalan en los equipos que la activan.
 
 ### II. Núcleo de dominio puro
 
@@ -170,8 +181,8 @@ la minuta y los documentos del cliente, y señalar las diferencias.
     o de la extracción invalida las entradas anteriores por construcción.
   - DEBE existir un comando de administración que borre el texto de un
     expediente concreto (derecho de supresión, Ley 29733).
-  - El texto no sale del servidor ni aparece en logs, mensajes de error o
-    respaldos fuera de la base de datos.
+  - El texto no sale de los equipos del ERP (restricción «Despliegue») ni
+    aparece en logs, mensajes de error o respaldos fuera de la base de datos.
 - Los logs y mensajes de error no incluyen DNI, nombres ni contenido de
   documentos.
 
@@ -303,8 +314,20 @@ con teclado, foco visible y contraste suficiente.
 - **Despliegue:** on-premise y nativo en el Windows Server de la notaría,
   dentro de la LAN, sin máquina virtual ni contenedores. La web corre en IIS
   con HttpPlatformHandler, que arranca waitress en `127.0.0.1` mediante
-  `scripts/windows/iniciar.ps1`; IIS sirve `/static/`. El worker corre en una
-  tarea programada con una cuenta propia sin privilegios de administrador.
+  `scripts/windows/iniciar.ps1`; IIS sirve `/static/`.
+- **Equipos del ERP y workers (F81):** un worker por equipo, cada uno en una
+  tarea programada con una cuenta propia sin privilegios de administrador. El
+  principal corre en una PC del dominio de la notaría y el de respaldo en el
+  servidor, que solo procesa cuando el principal no da señal de vida. Los dos
+  usan la misma configuración de lectura (`OCR_MOTOR`) y la misma capa de
+  sentido, y cada documento registra qué equipo lo leyó. La PC lee y escribe
+  los archivos en carpetas compartidas del servidor, con permiso solo para la
+  cuenta del worker; PostgreSQL acepta conexiones solo del propio servidor y de
+  esa PC (`pg_hba` y firewall); la PC no abre puertos y su disco va cifrado
+  (BitLocker), porque la caché de OCR guarda texto de los documentos. El
+  código solo cambia por Pull Request: cada equipo instala un commit exacto,
+  primero el servidor (con `migrate`) y después la PC, y su carpeta del código
+  es de solo lectura para la cuenta del worker.
   HTTPS con un certificado de la autoridad del dominio de la notaría. Respaldo diario de la base del ERP y
   de los originales en otro disco del servidor, con 30 días de retención.
 - **Prueba de concepto Streamlit** (`app.py`, `app_ortografia.py`): eliminada
@@ -345,4 +368,4 @@ con teclado, foco visible y contraste suficiente.
 - El "Constitution Check" de cada `plan.md` verifica los principios I–VIII; una
   violación bloquea el plan o se justifica en "Complexity Tracking".
 
-**Version**: 2.3.0 | **Ratified**: 2026-09-16 | **Last Amended**: 2026-11-14
+**Version**: 2.4.0 | **Ratified**: 2026-09-16 | **Last Amended**: 2026-12-04

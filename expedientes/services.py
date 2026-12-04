@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import shutil
+import socket
 import tomllib
 import unicodedata
 import zipfile
@@ -29,9 +30,10 @@ from django.db.models import (
     Subquery,
     When,
 )
-from django.db.models.functions import Coalesce, TruncMonth, TruncWeek
+from django.db.models.functions import Coalesce, Now, TruncMonth, TruncWeek
 from django.urls import reverse
 
+from . import latido
 from .bloqueos import exclusivo
 
 from adaptadores import diccionario, docx_corregido, extraccion, paginas
@@ -660,6 +662,9 @@ def _procesar_fila(documento):
             "openvino": extraccion.motor() == "openvino",
             "procesos": extraccion.procesos(),
             "paginas": len(texto.calidad.get("paginas", ())),
+            # F81: qué equipo lo leyó, para distinguir principal y respaldo.
+            "equipo": socket.gethostname(),
+            "rol": latido.rol(),
         }
         Documento.objects.filter(pk=documento.pk).update(
             texto_extraido=texto,
@@ -697,7 +702,8 @@ def _timeout():
 
 
 def recuperar_documentos_vencidos():
-    limite = timezone.now() - _timeout()
+    # F81: hora de la base; los workers corren en equipos distintos.
+    limite = Now() - _timeout()
     vencidos = Documento.objects.filter(
         estado=Documento.PROCESANDO,
         procesando_el__lt=limite,
@@ -733,8 +739,9 @@ def tomar_pendiente(excluir=()):
         if documento is None:
             return None
         documento.estado = Documento.PROCESANDO
-        documento.procesando_el = timezone.now()
+        documento.procesando_el = Now()
         documento.save(update_fields=("estado", "procesando_el"))
+        documento.refresh_from_db(fields=("procesando_el",))
         return documento
 
 

@@ -14,7 +14,7 @@ Reglas:
 - `OCR_PROCESOS × OCR_HILOS` no debe superar 3 en el servidor de la notaría mientras comparta el equipo con otros sistemas. No lo impone el código: lo fija la medición.
 - Sin configurar nada, la lectura es exactamente la anterior a F76.
 - Lectura rápida propuesta para el servidor de la notaría, pendiente de su medición y de la decisión sobre el texto: `OCR_MOTOR=openvino`, `OCR_PROCESOS=3`, `OCR_HILOS=1`.
-- Se ejecuta un solo worker de lectura por servidor.
+- Un worker de lectura por equipo: uno principal y uno de respaldo (F81, `specs/062-worker-principal-respaldo/contracts/configuracion.md`). Los dos usan el mismo `OCR_MOTOR`.
 
 Salida de `scripts/medir_lectura_paralela.py`, una línea por configuración:
 
