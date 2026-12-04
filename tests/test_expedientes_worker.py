@@ -148,7 +148,7 @@ def test_comando_procesa_dos_pendientes_borra_temporales_e_informa(
         )
     monkeypatch.setattr(
         "expedientes.services.extraccion.version_extractor",
-        lambda: "ocr-ficticio-v1",
+        lambda *_: "ocr-ficticio-v1",
     )
     monkeypatch.setattr(
         "expedientes.services.extraccion.leer_con_calidad",
@@ -200,7 +200,7 @@ def test_comando_recupera_vencido_al_arrancar_y_lo_procesa(
     )
     monkeypatch.setattr(
         "expedientes.services.extraccion.version_extractor",
-        lambda: "ocr-ficticio-v1",
+        lambda *_: "ocr-ficticio-v1",
     )
     monkeypatch.setattr(
         "expedientes.services.extraccion.leer_con_calidad",
@@ -268,7 +268,8 @@ def test_las_metricas_guardan_con_que_se_leyo(usuario_ficticio, monkeypatch, tmp
         subido_por=usuario_ficticio,
     )
     monkeypatch.setattr(
-        "expedientes.services.extraccion.version_extractor", lambda: "ocr-ficticio-f76"
+        "expedientes.services.extraccion.version_extractor",
+        lambda *_: "ocr-ficticio-f76",
     )
     monkeypatch.setattr(
         "expedientes.services.extraccion.leer_con_calidad",
@@ -314,7 +315,8 @@ def test_fallo_de_lectura_deja_error_sin_texto_y_sin_temporal(
         raise BrokenProcessPool("proceso de lectura ficticio terminado")
 
     monkeypatch.setattr(
-        "expedientes.services.extraccion.version_extractor", lambda: "ocr-ficticio-f76"
+        "expedientes.services.extraccion.version_extractor",
+        lambda *_: "ocr-ficticio-f76",
     )
     monkeypatch.setattr("expedientes.services.extraccion.leer_con_calidad", falla)
 

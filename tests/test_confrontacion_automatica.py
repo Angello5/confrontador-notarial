@@ -389,7 +389,9 @@ def test_worker_relee_el_borrador_de_otra_version_y_vuelve_a_confrontar(
     _worker()
 
     borrador.refresh_from_db()
-    assert borrador.texto_extraido.version_extractor == extraccion.version_extractor()
+    assert borrador.texto_extraido.version_extractor == extraccion.version_extractor(
+        borrador.nombre_original
+    )
     assert "(OCHENTA POR CIENTO)" in borrador.texto_extraido.texto
     nueva = services.corrida_vigente(expediente, borrador)
     assert nueva.pk != vieja.pk

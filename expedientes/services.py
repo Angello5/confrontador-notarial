@@ -561,6 +561,15 @@ def reencolar(documento, archivo, **condicion):
     return encolado
 
 
+def _con_otra_version(documentos):
+    """F50: los documentos cuyo texto viene de otra versión del extractor.
+    F81: la del .docx es propia."""
+    docx = Q(nombre_original__iendswith=".docx")
+    return documentos.exclude(
+        docx, texto_extraido__version_extractor=extraccion.version_extractor(".docx")
+    ).exclude(~docx, texto_extraido__version_extractor=extraccion.version_extractor())
+
+
 def releer_borradores_desactualizados():
     """F50: relee el borrador cuyo texto viene de otra versión del extractor.
 
@@ -568,11 +577,13 @@ def releer_borradores_desactualizados():
     activo. Al cambiar su versión cambian las entradas, y el worker vuelve a
     confrontar (F26). Si la relectura falla queda en ERROR y no vuelve a entrar.
     """
-    desactualizados = Documento.objects.filter(
-        rol=Documento.BORRADOR,
-        estado=Documento.LISTO,
-        expediente__archivado_el__isnull=True,
-    ).exclude(texto_extraido__version_extractor=extraccion.version_extractor())
+    desactualizados = _con_otra_version(
+        Documento.objects.filter(
+            rol=Documento.BORRADOR,
+            estado=Documento.LISTO,
+            expediente__archivado_el__isnull=True,
+        )
+    )
     return sum(
         reencolar(documento, ruta_original(documento), estado=Documento.LISTO)
         for documento in desactualizados
@@ -583,11 +594,9 @@ def releer_borradores_desactualizados():
 def documentos_por_volver_a_subir(expediente):
     """F50: documentos leídos con otra versión del extractor que no se releen
     solos: la minuta, los recaudos y el borrador sin original conservado."""
-    desactualizados = (
+    desactualizados = _con_otra_version(
         expediente.documentos.filter(estado=Documento.LISTO)
-        .exclude(texto_extraido__version_extractor=extraccion.version_extractor())
-        .order_by("pk")
-    )
+    ).order_by("pk")
     return [
         documento
         for documento in desactualizados
@@ -611,7 +620,7 @@ def _procesar_fila(documento):
         return extraccion.leer_con_calidad(Path(ruta))
 
     try:
-        version = extraccion.version_extractor()
+        version = extraccion.version_extractor(documento.nombre_original)
         texto = extraer_o_reutilizar(
             documento.hash_archivo,
             version,
