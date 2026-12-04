@@ -32,9 +32,14 @@ def a_pdf(original: Path, destino: Path) -> Path:
         )
         # Copiar, no mover: el archivo nuevo hereda los permisos de la carpeta
         # final. Desde Python 3.13 la temporal es privada en Windows.
+        # "xb" crea en exclusiva: no sigue un enlace ni pisa un archivo previo.
         parcial = Path(tmp).with_suffix(".parcial")
-        shutil.copyfile(salida, parcial)
-        os.replace(parcial, destino)
+        try:
+            with open(salida, "rb") as origen, open(parcial, "xb") as copia:
+                shutil.copyfileobj(origen, copia)
+            os.replace(parcial, destino)
+        finally:
+            parcial.unlink(missing_ok=True)
     return destino
 
 
