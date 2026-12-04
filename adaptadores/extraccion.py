@@ -122,7 +122,8 @@ def version_extractor(nombre: str = "") -> str:
     altera el texto y su version sube a menudo, lo que invalidaria la cache sin
     motivo.
     """
-    if Path(nombre).suffix.lower() == ".docx":
+    # como el filtro de services (iendswith): Path(".docx").suffix es ""
+    if nombre.lower().endswith(".docx"):
         return _huella({"formato_docx": _FORMATO_DOCX})
     identidad = {
         "modelos": sorted(_OCR_FILES.items()),

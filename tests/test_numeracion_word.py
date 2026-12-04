@@ -274,6 +274,8 @@ def test_el_docx_tiene_su_propia_version():
 
     assert docx != extraccion.version_extractor("recaudo-ficticio.pdf")
     assert extraccion.version_extractor("BORRADOR-FICTICIO.DOCX") == docx
+    # la extensión sola, como la pide services al buscar lo desactualizado
+    assert extraccion.version_extractor(".docx") == docx
     assert extraccion.version_extractor() == extraccion.version_extractor("x.pdf")
 
 
