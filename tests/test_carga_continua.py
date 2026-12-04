@@ -201,6 +201,9 @@ def test_duraciones_separadas_sin_contenido_documental(
         "openvino",
         "procesos",
         "paginas",
+        # F81: qué equipo lo leyó y con qué rol; nombre del host, no datos.
+        "equipo",
+        "rol",
     }
     confrontar_automaticamente()
     metricas = Corrida.objects.get().presentacion["metricas"]
@@ -209,6 +212,9 @@ def test_duraciones_separadas_sin_contenido_documental(
         "campos_segundos",
         "comparacion_segundos",
     }
+    # F81: equipo y rol son texto, pero salen del host y de WORKER_ROL.
+    assert documento.metricas.pop("rol") == ""
+    assert isinstance(documento.metricas.pop("equipo"), str)
     for valor in (*documento.metricas.values(), *metricas.values()):
         assert isinstance(valor, (bool, int, float))
 

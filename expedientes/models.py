@@ -284,3 +284,14 @@ class AnalisisSentido(models.Model):
     version_modelos = models.CharField(max_length=64)
     segundos = models.FloatField(default=0)
     huella = models.CharField(max_length=64, blank=True)
+
+
+class LatidoWorker(models.Model):
+    """F81: señal de vida del worker principal; el respaldo espera mientras late.
+
+    La hora la pone PostgreSQL (``Now()``), nunca el reloj del equipo.
+    """
+
+    rol = models.CharField(max_length=9, unique=True)
+    equipo = models.CharField(max_length=255)
+    actualizado_el = models.DateTimeField()

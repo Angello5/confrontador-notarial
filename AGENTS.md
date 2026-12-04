@@ -57,7 +57,10 @@ final `colorama` y `tzdata` (solo Windows); un test lo exige.
 La lectura de escaneos (F76) se configura con `OCR_MOTOR` (`openvino` u
 `onnxruntime`), `OCR_PROCESOS` y `OCR_HILOS`. Sin configurar se lee como antes de
 F76; la lectura rápida se activa en el servidor de la notaría (6 núcleos sin
-Hyper-Threading) cuando su medición la apruebe. La suite fija `onnxruntime` y un
+Hyper-Threading) cuando su medición la apruebe. Con F81 hay un worker por equipo:
+`WORKER_ROL` (`principal` en la PC, `respaldo` en el servidor) y
+`WORKER_RESPALDO_ESPERA`; sin `WORKER_ROL`, el worker de siempre. Los modelos y
+el diccionario se aprovisionan con `python manage.py descargar_modelos`. La suite fija `onnxruntime` y un
 proceso; la
 lectura rápida se prueba en `tests/test_lectura_paralela.py` y se mide con
 `python scripts/medir_lectura_paralela.py`.
