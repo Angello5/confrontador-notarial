@@ -13,6 +13,6 @@
 - [X] T009 Ruff y suite sin base de datos en verde.
 - [ ] T010 Suite completa con base de datos y Quality Gate, en CI.
 - [X] T011 Medición con los proyectos autorizados de esta PC, antes y después; conteos en `spec.md`.
-- [ ] T012 Medición con los borradores de la demo, contra la numeración de LibreOffice.
+- [X] T012 Medición con los borradores de la demo, contra la numeración de LibreOffice: 394 de 394 números iguales y en orden; conteos en `spec.md`.
 - [ ] T013 Medición privada con el expediente de referencia (`-m local_reference`) donde esté configurado.
-- [ ] T014 Decidir con T012 si FR-013 de F79 sigue haciendo falta.
+- [ ] T014 Decidir con T012 si FR-013 de F79 sigue haciendo falta: medido, ya no evita avisos falsos; lo decide el usuario.

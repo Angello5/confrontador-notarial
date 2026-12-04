@@ -1,7 +1,7 @@
 # F81 · Numeración automática de Word en el texto del `.docx`
 
 **Fecha**: 2026-12-03
-**Estado**: implementado; falta medirlo con los borradores de la demo.
+**Estado**: implementado y medido con los borradores de la demo; sin desplegar.
 **Alcance**: `adaptadores/extraccion.py`, `expedientes/services.py` y pruebas.
 
 ## Origen
@@ -36,7 +36,7 @@ En los 50 borradores `.docx` de la demo hay 455 párrafos con numeración autom�
 
 ## Decisiones
 
-- La corrección FR-013 de F79 se mantiene hasta medir F81 con los proyectos de la demo. Con los de esta PC, F81 ya basta: sin FR-013 sale el mismo aviso que con él.
+- La corrección FR-013 de F79 se mantiene hasta medir F81 con los proyectos de la demo. Medido: con el texto de F81, FR-013 ya no evita ningún aviso falso en los 50 borradores de la demo ni en los 16 `.docx` de esta PC. Quitarlo lo decide el usuario: FR-013 también calla un salto real que llega tras un único número escrito.
 
 ## Fuera de alcance
 
@@ -63,4 +63,8 @@ Sin cambios de permisos, datos ni dependencias. Las pruebas usan documentos fict
 - Con FR-013, como queda en el ERP, los avisos de cada regla son los mismos antes y después, y la ortografía no suma faltas.
 - Sin FR-013, la numeración pasa de 2 avisos a 1. El que se va es un salto falso en los subnumerales de una cláusula: el número que «falta» lo pone Word, como en la demo. El que queda sale igual con FR-013 y sin él, en un documento sin numeración automática.
 
-**Borradores de la demo**: pendiente. Se comparan los números escritos con los de LibreOffice y los avisos antes y después.
+**Borradores de la demo (2026-12-04, solo lectura)**: 50 borradores `.docx` con original, 27 con numeración automática. Solo conteos.
+
+- Se escriben 394 números: 248 «a)», 110 «2.1» y 36 «1.». Coinciden uno a uno, y en el mismo orden, con los que imprime LibreOffice. Ninguna otra línea cambia. (En 17 borradores LibreOffice muestra además un «6.1» escrito a mano con un espacio delante, que ya estaba en el texto.)
+- Con FR-013, los avisos de todas las reglas son los mismos antes y después; también la ortografía (23) y las personas (5).
+- Sin FR-013, la numeración pasa de 9 avisos a 0. Los 9 son «falta 2.2: después de 2.1 viene 2.3» en la cláusula SEGUNDA, el aviso falso que dio origen a F81.
