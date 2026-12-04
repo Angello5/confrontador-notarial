@@ -6,7 +6,7 @@
 
 ## Origen
 
-El 2026-12-03, en la pantalla de la demo, la regla de numeración de F79 avisó «Falta 2.2: después de 2.1 viene 2.3» en un proyecto que sí tiene el 2.2. Ese número lo pone Word con su numeración automática, y la lectura del `.docx` toma solo el texto escrito. La corrección FR-013 de F79 (aún sin integrar) deja de avisar ese caso, pero el texto sigue sin decir lo que se imprime. El usuario pidió leer la numeración automática de Word.
+El 2026-12-03, en la pantalla de la demo, la regla de numeración de F79 avisó «Falta 2.2: después de 2.1 viene 2.3» en un proyecto que sí tiene el 2.2. Ese número lo pone Word con su numeración automática, y la lectura del `.docx` toma solo el texto escrito. La corrección FR-013 de F79 dejó de avisar ese caso, pero el texto sigue sin decir lo que se imprime. El usuario pidió leer la numeración automática de Word.
 
 En los 50 borradores `.docx` de la demo hay 455 párrafos con numeración automática: 248 con letras («a)»), 146 con números («1.», «2.1») y 61 con viñetas. Ninguno numera por estilo.
 
@@ -36,7 +36,7 @@ En los 50 borradores `.docx` de la demo hay 455 párrafos con numeración autom�
 
 ## Decisiones
 
-- La corrección FR-013 de F79 se mantiene hasta medir F81 con los proyectos de la demo.
+- La corrección FR-013 de F79 se mantiene hasta medir F81 con los proyectos de la demo. Con los de esta PC, F81 ya basta: sin FR-013 sale el mismo aviso que con él.
 
 ## Fuera de alcance
 
@@ -60,6 +60,7 @@ Sin cambios de permisos, datos ni dependencias. Las pruebas usan documentos fict
 **Proyectos autorizados de esta PC (2026-12-03)**: 16 `.docx`, 12 con numeración automática. Solo conteos.
 
 - Se escriben 328 números: 144 «a)», 92 «a.», 60 «1.», 22 «2.1», 6 «2.1.» y 4 «A.». Ninguna otra línea cambia. En dos documentos el número queda después de los espacios que ya dejaban las tabulaciones del párrafo; las reglas no ven esos espacios.
-- Los avisos de cada regla son los mismos antes y después. La numeración da 1 y 1, con y sin FR-013. La ortografía no suma faltas.
+- Con FR-013, como queda en el ERP, los avisos de cada regla son los mismos antes y después, y la ortografía no suma faltas.
+- Sin FR-013, la numeración pasa de 2 avisos a 1. El que se va es un salto falso en los subnumerales de una cláusula: el número que «falta» lo pone Word, como en la demo. El que queda sale igual con FR-013 y sin él, en un documento sin numeración automática.
 
 **Borradores de la demo**: pendiente. Se comparan los números escritos con los de LibreOffice y los avisos antes y después.
