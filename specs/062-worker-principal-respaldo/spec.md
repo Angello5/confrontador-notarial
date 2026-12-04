@@ -41,7 +41,7 @@ Las métricas de cada documento guardan el equipo y el rol que lo leyó.
 - **Quién**: el worker corre con una cuenta de servicio sin privilegios en cada equipo; no hay pantallas ni permisos nuevos.
 - **Qué datos toca**: el latido guarda solo el rol, el nombre del equipo y una hora. Los registros no llevan datos de documentos.
 - **Qué se valida**: `WORKER_ROL` y `WORKER_RESPALDO_ESPERA` al arrancar; el SHA-256 de cada modelo y diccionario antes de escribirlo.
-- **Despliegue** (constitución 2.4.0): PostgreSQL limitado por `pg_hba` y firewall al servidor y la PC; carpetas compartidas solo para la cuenta del worker; BitLocker en la PC; ningún puerto abierto en la PC; mismo commit en los dos equipos.
+- **Despliegue** (constitución 2.4.0): PostgreSQL limitado por `pg_hba` y firewall al servidor y la PC; carpetas compartidas solo para la cuenta del worker; disco de la PC sin cifrar (constitución 2.5.0); ningún puerto abierto en la PC; mismo commit en los dos equipos.
 
 ## Fuera de alcance
 
