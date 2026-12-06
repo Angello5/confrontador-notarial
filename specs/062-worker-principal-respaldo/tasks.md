@@ -14,4 +14,4 @@
 - [x] T012 `Now()` en `tomar_pendiente` y `recuperar_documentos_vencidos`; `equipo` y `rol` en métricas.
 - [x] T013 `descargar_modelos` y CI usándolo.
 - [x] T014 README y contrato de F76 («un worker por equipo»).
-- [ ] T015 Instalación en el servidor y en la PC, y pruebas de apagado con la notaría (fuera del repositorio).
+- [ ] T015 Instalación en el servidor y en la PC (hecha y verificada el 2026-12-06, [quickstart.md](quickstart.md)) y prueba de apagado con la notaría (pendiente).

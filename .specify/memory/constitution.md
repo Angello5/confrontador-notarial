@@ -86,6 +86,14 @@ Sync Impact Report
   el servidor; el usuario decidió el 2026-12-04 que sea el worker principal y
   que el servidor procese solo cuando la PC no está activa
 - Fecha: 2026-12-04
+- Version: 2.4.0 → 2.5.0 (MINOR: cambia de forma material una restricción
+  técnica)
+- Principios modificados: ninguno. Restricción «Equipos del ERP y workers»: la
+  PC del worker principal ya no exige BitLocker
+- Motivo: la PC no tiene el disco cifrado y el usuario decidió el 2026-12-04
+  no cifrarlo; la caché de OCR queda protegida por los permisos del perfil de
+  la cuenta del worker, no frente al robo del disco
+- Fecha: 2026-12-04
 - TODO pendientes: ninguno.
 -->
 
@@ -323,8 +331,10 @@ con teclado, foco visible y contraste suficiente.
   sentido, y cada documento registra qué equipo lo leyó. La PC lee y escribe
   los archivos en carpetas compartidas del servidor, con permiso solo para la
   cuenta del worker; PostgreSQL acepta conexiones solo del propio servidor y de
-  esa PC (`pg_hba` y firewall); la PC no abre puertos y su disco va cifrado
-  (BitLocker), porque la caché de OCR guarda texto de los documentos. El
+  esa PC (`pg_hba` y firewall); la PC no abre puertos. Su disco no se cifra
+  (decisión del usuario, 2026-12-04): la caché de OCR, que guarda texto de los
+  documentos, queda en el perfil de la cuenta del worker, que solo pueden leer
+  esa cuenta, SYSTEM y Administradores. El
   código solo cambia por Pull Request: cada equipo instala un commit exacto,
   primero el servidor (con `migrate`) y después la PC, y su carpeta del código
   es de solo lectura para la cuenta del worker.
@@ -368,4 +378,4 @@ con teclado, foco visible y contraste suficiente.
 - El "Constitution Check" de cada `plan.md` verifica los principios I–VIII; una
   violación bloquea el plan o se justifica en "Complexity Tracking".
 
-**Version**: 2.4.0 | **Ratified**: 2026-09-16 | **Last Amended**: 2026-12-04
+**Version**: 2.5.0 | **Ratified**: 2026-09-16 | **Last Amended**: 2026-12-04

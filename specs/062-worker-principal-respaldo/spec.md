@@ -1,7 +1,7 @@
 # F81 · Worker principal y respaldo
 
 **Fecha**: 2026-12-04
-**Estado**: implementado con pruebas ficticias. Falta la instalación en la PC y en el servidor (prompts del usuario) y las pruebas de apagado con la notaría.
+**Estado**: desplegado y verificado el 2026-12-06 en el servidor (respaldo) y la PC (principal), commit `564686f`. Falta la prueba de apagado con la notaría (T015). Procedimiento en [quickstart.md](quickstart.md).
 **Alcance**: `expedientes/latido.py`, `expedientes/models.py` (`LatidoWorker`), `expedientes/management/commands/procesar_documentos.py`, `expedientes/management/commands/descargar_modelos.py`, `expedientes/services.py`, `.github/workflows/ci.yml`, README, contrato de configuración, constitución 2.4.0 y pruebas.
 
 ## Origen
@@ -41,7 +41,7 @@ Las métricas de cada documento guardan el equipo y el rol que lo leyó.
 - **Quién**: el worker corre con una cuenta de servicio sin privilegios en cada equipo; no hay pantallas ni permisos nuevos.
 - **Qué datos toca**: el latido guarda solo el rol, el nombre del equipo y una hora. Los registros no llevan datos de documentos.
 - **Qué se valida**: `WORKER_ROL` y `WORKER_RESPALDO_ESPERA` al arrancar; el SHA-256 de cada modelo y diccionario antes de escribirlo.
-- **Despliegue** (constitución 2.4.0): PostgreSQL limitado por `pg_hba` y firewall al servidor y la PC; carpetas compartidas solo para la cuenta del worker; BitLocker en la PC; ningún puerto abierto en la PC; mismo commit en los dos equipos.
+- **Despliegue** (constitución 2.4.0): PostgreSQL limitado por `pg_hba` y firewall al servidor y la PC; carpetas compartidas solo para la cuenta del worker; disco de la PC sin cifrar (constitución 2.5.0); ningún puerto abierto en la PC; mismo commit en los dos equipos.
 
 ## Fuera de alcance
 
