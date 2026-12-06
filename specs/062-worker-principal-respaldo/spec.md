@@ -1,7 +1,7 @@
 # F81 · Worker principal y respaldo
 
 **Fecha**: 2026-12-04
-**Estado**: implementado con pruebas ficticias. Falta la instalación en la PC y en el servidor (prompts del usuario) y las pruebas de apagado con la notaría.
+**Estado**: desplegado y verificado el 2026-12-06 en el servidor (respaldo) y la PC (principal), commit `564686f`. Falta la prueba de apagado con la notaría (T015). Procedimiento en [quickstart.md](quickstart.md).
 **Alcance**: `expedientes/latido.py`, `expedientes/models.py` (`LatidoWorker`), `expedientes/management/commands/procesar_documentos.py`, `expedientes/management/commands/descargar_modelos.py`, `expedientes/services.py`, `.github/workflows/ci.yml`, README, contrato de configuración, constitución 2.4.0 y pruebas.
 
 ## Origen
