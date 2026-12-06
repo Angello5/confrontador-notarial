@@ -15,4 +15,5 @@
 - [X] T011 Medición con los proyectos autorizados de esta PC, antes y después; conteos en `spec.md`.
 - [X] T012 Medición con los borradores de la demo, contra la numeración de LibreOffice: 394 de 394 números iguales y en orden; conteos en `spec.md`.
 - [ ] T013 Medición privada con el expediente de referencia (`-m local_reference`) donde esté configurado.
-- [ ] T014 Decidir con T012 si FR-013 de F79 sigue haciendo falta: medido, ya no evita avisos falsos; lo decide el usuario.
+- [X] T014 Decidir con T012 si FR-013 de F79 sigue haciendo falta: medido, ya no evita avisos falsos; el usuario decidió retirarlo (2026-12-06).
+- [X] T015 Retirar FR-013 (FR-008): las 2 pruebas de un salto tras un único número escrito pasan a esperar el aviso y fallan antes del cambio; `_rompe_serie` vuelve a la forma previa a FR-013 y sube la versión del catálogo.
