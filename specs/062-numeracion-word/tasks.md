@@ -11,7 +11,7 @@
 - [X] T007 [US3] Versión propia del `.docx` y relectura solo de lo que cambia (`version_extractor`, `_con_otra_version`).
 - [X] T008 Comparar la cuenta con LibreOffice 24.2 en documentos ficticios.
 - [X] T009 Ruff y suite sin base de datos en verde.
-- [ ] T010 Suite completa con base de datos y Quality Gate, en CI.
+- [X] T010 Suite completa con base de datos y Quality Gate, en CI (1246 en verde, 2026-12-04).
 - [X] T011 Medición con los proyectos autorizados de esta PC, antes y después; conteos en `spec.md`.
 - [X] T012 Medición con los borradores de la demo, contra la numeración de LibreOffice: 394 de 394 números iguales y en orden; conteos en `spec.md`.
 - [ ] T013 Medición privada con el expediente de referencia (`-m local_reference`) donde esté configurado.
