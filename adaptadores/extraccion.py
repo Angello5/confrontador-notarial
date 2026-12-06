@@ -32,7 +32,8 @@ from adaptadores.calidad_ocr import capa_pdf_dudosa
 
 # formatos que abre textutil (macOS) o LibreOffice (Linux)
 LEGACY = {".doc", ".rtf", ".odt", ".wordml"}
-DOCS = {".docx", ".pdf", ".xlsx", ".txt", ".md", ".csv"} | IMGS | LEGACY
+EXTENSION_DOCX = ".docx"
+DOCS = {EXTENSION_DOCX, ".pdf", ".xlsx", ".txt", ".md", ".csv"} | IMGS | LEGACY
 
 CACHE = Path.home() / ".cache" / "notaria-ocr"
 OCR_MODELS = CACHE / "models"
@@ -123,7 +124,7 @@ def version_extractor(nombre: str = "") -> str:
     motivo.
     """
     # como el filtro de services (iendswith): Path(".docx").suffix es ""
-    if nombre.lower().endswith(".docx"):
+    if nombre.lower().endswith(EXTENSION_DOCX):
         return _huella({"formato_docx": _FORMATO_DOCX})
     identidad = {
         "modelos": sorted(_OCR_FILES.items()),
@@ -1026,7 +1027,7 @@ def _leer_imagen(p: Path) -> dict:
 def _leer_informes(p):
     s = p.suffix.lower()
     p = p.resolve(strict=True)
-    if s == ".docx":
+    if s == EXTENSION_DOCX:
         return (_informe_nativo(_docx(p), "texto_nativo"),)
     if s in LEGACY:
         return (_informe_nativo(_legacy(p), "texto_nativo"),)

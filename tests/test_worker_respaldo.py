@@ -236,7 +236,8 @@ def test_las_metricas_guardan_equipo_y_rol(usuario_ficticio, monkeypatch, tmp_pa
     )
     monkeypatch.setenv("WORKER_ROL", "principal")
     monkeypatch.setattr(
-        "expedientes.services.extraccion.version_extractor", lambda: "ocr-ficticio-f81"
+        "expedientes.services.extraccion.version_extractor",
+        lambda *_: "ocr-ficticio-f81",
     )
     monkeypatch.setattr(
         "expedientes.services.extraccion.leer_con_calidad",

@@ -566,9 +566,10 @@ def reencolar(documento, archivo, **condicion):
 def _con_otra_version(documentos):
     """F50: los documentos cuyo texto viene de otra versión del extractor.
     F82: la del .docx es propia."""
-    docx = Q(nombre_original__iendswith=".docx")
+    extension = extraccion.EXTENSION_DOCX
+    docx = Q(nombre_original__iendswith=extension)
     return documentos.exclude(
-        docx, texto_extraido__version_extractor=extraccion.version_extractor(".docx")
+        docx, texto_extraido__version_extractor=extraccion.version_extractor(extension)
     ).exclude(~docx, texto_extraido__version_extractor=extraccion.version_extractor())
 
 
