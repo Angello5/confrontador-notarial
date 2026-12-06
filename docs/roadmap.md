@@ -96,7 +96,8 @@ reservada para el flujo entre dos personas.
 | **F77** | Interfaz fluida | Páginas, ventanas, avisos y estados de lectura sin saltos. Implementado; falta revisar las pantallas internas con una sesión iniciada (`specs/058-interfaz-fluida/`) | F29 | Movimiento solo con propósito, según la frecuencia de uso; sin imágenes generadas |
 | **F79** | Incongruencias con reglas y menos avisos falsos de ortografía | La numeración salteada dice qué falta, también en subnumerales, artículos y dentro de un párrafo; el reparto se suma en listas, acciones y aportes; el precio se compara con su forma de pago; se avisa si se cita una cláusula que no existe; los nombres propios ya no se marcan como erratas (`specs/060-reglas-incongruencias/`) | F30, F64 | Solo código, sin modelos. Las reglas nuevas `SUMA` y `REMISION` son MEDIA, como `CORRELATIVO` |
 | **F80** | Copia literal de SUNARP | La copia literal escaneada se lee entera, se muestra como una ficha del inmueble y se cotejan partida, titular actual, cuota ideal y área con el borrador (`specs/061-copia-literal/`) | F31, F79 | Solo código, sin modelos. `COPIA_LITERAL` es MEDIA y no corrige automáticamente |
-| **F81** | Numeración automática de Word | El texto del `.docx` trae los números y letras que pone Word («1.», «2.1», «a)»), y la regla de numeración ya no ve saltos que no existen (`specs/062-numeracion-word/`) | F50, F79 | Solo código, sin modelos. El `.docx` tiene su propia versión del extractor: el borrador se relee solo y los PDF conservan su texto |
+| **F81** | Worker principal y respaldo | Una PC del dominio lee los documentos y el servidor solo procesa si ella no está activa; cada documento dice qué equipo lo leyó; `descargar_modelos` aprovisiona un equipo nuevo. Desplegada y verificada el 2026-12-06 (commit `564686f`): la PC es principal y el servidor respaldo. Falta la prueba de apagado (T015) ([quickstart](../specs/062-worker-principal-respaldo/quickstart.md)) | F8, F76 | Constitución 2.4.0: un worker por equipo, archivos en carpetas compartidas del servidor y PostgreSQL limitado a los dos equipos; la PC sin cifrar desde la 2.5.0 |
+| **F82** | Numeración automática de Word | El texto del `.docx` trae los números y letras que pone Word («1.», «2.1», «a)»), y la regla de numeración ya no ve saltos que no existen (`specs/063-numeracion-word/`) | F50, F79 | Solo código, sin modelos. El `.docx` tiene su propia versión del extractor: el borrador se relee solo y los PDF conservan su texto |
 
 ### Pendiente fuera de las fases
 
@@ -110,6 +111,10 @@ reservada para el flujo entre dos personas.
   `specs/040-resumen-errores/spec.md`; supresión de un kardex solo archivado o
   con el código repetido entre kardex y transferencia vehicular en
   `specs/033-linguistico-tipeo/spec.md`.
+- **F81 tras el despliegue**: prueba de apagado T015, cerrar permisos amplios
+  en la PC, `DB_SSLMODE=verify-full` (opcional) y los mensajes `INFO` del rol,
+  que no llegan a `erp.log` (`specs/062-worker-principal-respaldo/quickstart.md` §5).
+- **Kardex 35497**: sigue `[NEEDS CLARIFICATION]`.
 - **Versión del ERP**: `ERP_VERSION` sigue en `0.20.0` desde F20 y
   `sonar-project.properties` no define `sonar.projectVersion`.
 
@@ -219,7 +224,7 @@ F79: incongruencias con reglas. El usuario reportó sugerencias sin sentido (a u
 
 F80: copia literal de SUNARP. La notaría reportó que el ERP no validaba la copia literal: sus páginas escaneadas no se leían y lo leído no se cotejaba. El 2026-12-03 el usuario eligió cotejar partida, titular, cuota ideal y área, y mostrarla como ficha. Alcance en `specs/061-copia-literal/`.
 
-F81: numeración automática de Word. El 2026-12-03, en la demo, la regla de numeración avisó que faltaba un «2.2» que Word sí imprime: lo pone su numeración automática y la lectura del `.docx` no lo traía. El usuario pidió leer esa numeración. Alcance en `specs/062-numeracion-word/`.
+F82: numeración automática de Word. El 2026-12-03, en la demo, la regla de numeración avisó que faltaba un «2.2» que Word sí imprime: lo pone su numeración automática y la lectura del `.docx` no lo traía. El usuario pidió leer esa numeración. Alcance en `specs/063-numeracion-word/`.
 
 ## Prompts de arranque para `/speckit-specify`
 

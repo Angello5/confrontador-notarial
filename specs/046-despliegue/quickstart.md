@@ -39,11 +39,13 @@ Guía de instalación, operación y validación. La ejecuta el desarrollador por
 ```
 
 1. Completar `C:\ProgramData\ConfrontadorNotarial\erp.env` desde la plantilla ([contrato](contracts/servidor.md)).
-2. Aprovisionar OCR y diccionario como la cuenta de servicio (paso «Verify public test resources» del CI, ejecutado con `runas /user:svc-confrontador`).
+2. Aprovisionar OCR y diccionario como la cuenta de servicio: `iniciar.ps1 -Rol tarea -Comando descargar_modelos`, ejecutado con `runas /user:svc-confrontador` (F81).
 3. Enlazar el certificado al sitio de IIS (puerto 443) y poner su huella en `IIS_CERTIFICADO`.
 4. Copiar el logo de la notaría (PNG o JPEG) a `C:\ConfrontadorNotarial\staticfiles\marca\logo.png`. Es compartido entre versiones, así que no se pierde al actualizar. Para el icono de la pestaña, copiar el isotipo a `marca\icono.png` y configurar `ERP_ICONO=/static/marca/icono.png` (F67).
 5. `iniciar.ps1 -Rol tarea -Comando migrate`, y después `bootstrap_admin`.
 6. `verificar.ps1`: todo en verde.
+
+Para el worker principal en una PC del dominio y el servidor como respaldo (F81), seguir después [el quickstart de F81](../062-worker-principal-respaldo/quickstart.md).
 
 ## 4. Escenarios de validación
 
@@ -67,6 +69,7 @@ Guía de instalación, operación y validación. La ejecuta el desarrollador por
 
 - **Comprobar el estado**: `verificar.ps1`.
 - **Actualizar**: `actualizar.ps1 -Version <tag>`, fuera del horario de atención.
+- **Actualizar con F81** (servidor y PC): primero el servidor con `migrate` y después la PC al mismo commit, sin `migrate` ([actualización de rutina](../062-worker-principal-respaldo/quickstart.md#3-actualización-de-rutina)).
 - **Volver atrás**: `actualizar.ps1 -VolverA <tag>`.
 - **Restaurar un día**: `restaurar.ps1 -Fecha AAAAMMDD`. Detiene el ERP mientras restaura.
 - **Renovar el certificado**: emitir uno nuevo en la CA del dominio, enlazarlo en IIS y actualizar `IIS_CERTIFICADO`.

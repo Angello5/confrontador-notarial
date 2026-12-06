@@ -29,8 +29,10 @@ sobre mayúsculas (convención notarial peruana, no error).
 python3 -m pip install -r requirements.txt
 ```
 
-El diccionario `es_PE` (0.8 MB) se descarga solo la primera vez a
-`~/.cache/notaria-ocr/`. Los modelos de OCR los descarga RapidOCR igual.
+El ERP no descarga nada al leer: el diccionario `es_PE` (0.8 MB) y los modelos
+de OCR se aprovisionan una vez en `~/.cache/notaria-ocr/` de la cuenta que
+ejecuta el worker, con `python manage.py descargar_modelos`. El comando verifica
+el SHA-256 de cada archivo y no repite lo que ya está bien.
 
 Para la capa de prosa experimental (`experimental/`, fuera del ERP), copia
 `.env.example` a `.env` y pon tu clave, o exporta `GEMINI_API_KEY`. Sin clave,
@@ -53,9 +55,14 @@ repositorio. La base y el rol del ERP se crean con
 `psql -U postgres -v ON_ERROR_STOP=1 -v erp_clave="<clave>" -f scripts/postgresql/crear_base.sql`.
 La lectura de escaneos se ajusta con `OCR_MOTOR` (`onnxruntime` por defecto, u
 `openvino`), `OCR_PROCESOS` (1) y `OCR_HILOS` (1 con varios procesos); sin
-configurar nada se lee como antes de F76. Se ejecuta un
-solo worker por servidor. Detalle en
+configurar nada se lee como antes de F76. Detalle en
 [el contrato de F76](specs/057-lectura-paralela/contracts/configuracion.md).
+Un worker por equipo: uno principal y uno de respaldo (F81). `WORKER_ROL`
+(`principal` o `respaldo`) y `WORKER_RESPALDO_ESPERA` (60 s) los configuran; sin
+`WORKER_ROL` el worker es el de antes. El respaldo solo procesa si el principal
+no da señal de vida. Al actualizar, primero el servidor (con `migrate`) y
+después el otro equipo, siempre al mismo commit. Detalle en
+[el contrato de F81](specs/062-worker-principal-respaldo/contracts/configuracion.md).
 El worker procesa la cola y
 termina: prográmalo cada minuto o ejecútalo en bucle (`--continuo`). Detalle en
 [la guía F4](specs/004-expedientes/quickstart.md).

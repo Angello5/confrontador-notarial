@@ -1,4 +1,4 @@
-# F81 · Numeración automática de Word en el texto del `.docx`
+# F82 · Numeración automática de Word en el texto del `.docx`
 
 **Fecha**: 2026-12-03
 **Estado**: implementado y medido con los borradores de la demo; sin desplegar.
@@ -36,7 +36,7 @@ En los 50 borradores `.docx` de la demo hay 455 párrafos con numeración autom�
 
 ## Decisiones
 
-- La corrección FR-013 de F79 se mantiene hasta medir F81 con los proyectos de la demo. Medido: con el texto de F81, FR-013 ya no evita ningún aviso falso en los 50 borradores de la demo ni en los 16 `.docx` de esta PC. Quitarlo lo decide el usuario: FR-013 también calla un salto real que llega tras un único número escrito.
+- La corrección FR-013 de F79 se mantiene hasta medir F82 con los proyectos de la demo. Medido: con el texto de F82, FR-013 ya no evita ningún aviso falso en los 50 borradores de la demo ni en los 16 `.docx` de esta PC. Quitarlo lo decide el usuario: FR-013 también calla un salto real que llega tras un único número escrito.
 
 ## Fuera de alcance
 
@@ -67,4 +67,4 @@ Sin cambios de permisos, datos ni dependencias. Las pruebas usan documentos fict
 
 - Se escriben 394 números: 248 «a)», 110 «2.1» y 36 «1.». Coinciden uno a uno, y en el mismo orden, con los que imprime LibreOffice. Ninguna otra línea cambia. (En 17 borradores LibreOffice muestra además un «6.1» escrito a mano con un espacio delante, que ya estaba en el texto.)
 - Con FR-013, los avisos de todas las reglas son los mismos antes y después; también la ortografía (23) y las personas (5).
-- Sin FR-013, la numeración pasa de 9 avisos a 0. Los 9 son «falta 2.2: después de 2.1 viene 2.3» en la cláusula SEGUNDA, el aviso falso que dio origen a F81.
+- Sin FR-013, la numeración pasa de 9 avisos a 0. Los 9 son «falta 2.2: después de 2.1 viene 2.3» en la cláusula SEGUNDA, el aviso falso que dio origen a F82.

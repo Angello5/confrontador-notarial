@@ -1,4 +1,4 @@
-# Tasks: F81 · Numeración automática de Word
+# Tasks: F82 · Numeración automática de Word
 
 **Input**: [spec.md](spec.md) y [plan.md](plan.md). **Tests**: primero (principio III).
 

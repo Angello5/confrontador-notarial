@@ -1,10 +1,10 @@
-# Implementation Plan: F81 · Numeración automática de Word
+# Implementation Plan: F82 · Numeración automática de Word
 
 **Branch**: `feat/f81-numeracion-word` | **Date**: 2026-12-03 | **Spec**: [spec.md](spec.md)
 
 ## Summary
 
-F81 escribe en el texto del `.docx` el número que Word pone a cada párrafo numerado. Solo cambia la lectura del `.docx`; las reglas no cambian.
+F82 escribe en el texto del `.docx` el número que Word pone a cada párrafo numerado. Solo cambia la lectura del `.docx`; las reglas no cambian.
 
 - **Lectura (`adaptadores/extraccion.py`)**: `_listas` lee `word/numbering.xml`: las definiciones, sus niveles y los cambios de cada lista. `_CuentaWord` cuenta los párrafos en orden, como Word: por definición y nivel, con reinicios, valores fijados y subniveles que vuelven a empezar. `_con_numeracion` pone el número en un run al inicio del párrafo, antes de aplicar el «Todo mayúsculas» (F39).
 - **Versión (`version_extractor`)**: el `.docx` tiene su propia identidad (`_FORMATO_DOCX`), sin el OCR. Los PDF, las imágenes y los demás formatos conservan la suya y su caché.

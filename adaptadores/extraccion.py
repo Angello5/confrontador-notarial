@@ -103,9 +103,9 @@ _FORMATO_CACHE = 3
 # 5: la capa de texto de un PDF se lee por filas, como el OCR (F43).
 # 6: la página escaneada con un encabezado digital se lee por OCR (copia literal).
 _FORMATO_TEXTO = 6
-# F81: desde aquí el .docx tiene su propia forma, porque no pasa por el OCR: un
+# F82: desde aquí el .docx tiene su propia forma, porque no pasa por el OCR: un
 # cambio en su lectura no obliga a releer los PDF, ni uno en el OCR, el .docx.
-# 1: la numeración automática de Word se escribe en el texto (F81).
+# 1: la numeración automática de Word se escribe en el texto (F82).
 _FORMATO_DOCX = 1
 # Letras y cifras de una capa que es solo encabezado o pie (SUNARP: ~90).
 MAX_ENCABEZADO = 400
@@ -113,7 +113,7 @@ MAX_ENCABEZADO = 400
 
 def version_extractor(nombre: str = "") -> str:
     """Identidad estable de los recursos y opciones que producen el texto de
-    ``nombre``; el .docx tiene la suya (F81).
+    ``nombre``; el .docx tiene la suya (F82).
 
     Incluye la version de rapidocr: los modelos pueden ser los mismos y aun asi
     la libreria cambiar el preproceso o el postproceso, y entonces el texto
@@ -762,7 +762,7 @@ def _con_mayusculas(xml: str, estilos: dict, defecto: bool) -> str:
     return "".join(partes) + xml[desde:]
 
 
-# F81: numeración automática de Word. El número no está en el texto del párrafo:
+# F82: numeración automática de Word. El número no está en el texto del párrafo:
 # Word lo calcula al imprimir con word/numbering.xml. Cada lista (w:num) usa una
 # definición (w:abstractNum) de hasta nueve niveles. Word cuenta por definición,
 # y una lista vuelve a empezar la primera vez que aparece si lo pide
@@ -802,7 +802,7 @@ def _letra(n: int) -> str:
 
 
 # Las viñetas y los demás formatos (ordinales en letras, otros alfabetos) no se
-# escriben, como antes de F81.
+# escriben, como antes de F82.
 _FORMATOS = {
     "decimal": str,
     "decimalZero": lambda n: f"{n:02d}",
@@ -929,7 +929,7 @@ class _CuentaWord:
 
 
 def _con_numeracion(xml: str, listas: dict) -> str:
-    """F81: pone al inicio de cada párrafo numerado el número que imprime Word."""
+    """F82: pone al inicio de cada párrafo numerado el número que imprime Word."""
     if not listas:
         return xml
     cuenta, partes, desde = _CuentaWord(listas), [], 0

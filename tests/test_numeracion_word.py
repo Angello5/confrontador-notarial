@@ -1,4 +1,4 @@
-"""F81 · Numeración automática de Word en el texto del .docx, con datos ficticios."""
+"""F82 · Numeración automática de Word en el texto del .docx, con datos ficticios."""
 
 import zipfile
 
@@ -303,7 +303,7 @@ def test_solo_el_docx_leido_antes_se_pide_de_nuevo(usuario_ficticio):
     from expedientes.services import documentos_por_volver_a_subir
 
     expediente = Expediente.objects.create(
-        codigo="EXP-FICTICIO-F81", creado_por=usuario_ficticio
+        codigo="EXP-FICTICIO-F82", creado_por=usuario_ficticio
     )
 
     def documento(rol, nombre, version):
@@ -324,7 +324,7 @@ def test_solo_el_docx_leido_antes_se_pide_de_nuevo(usuario_ficticio):
             subido_por=usuario_ficticio,
         )
 
-    antes = extraccion.version_extractor()  # la de todos los formatos antes de F81
+    antes = extraccion.version_extractor()  # la de todos los formatos antes de F82
     minuta = documento(Documento.MINUTA, "minuta-ficticia.docx", antes)
     documento(Documento.CLIENTE, "recaudo-ficticio.pdf", antes)
     documento(
