@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 from functools import lru_cache
+from html import escape, unescape
 from pathlib import Path
 
 from nucleo.verificar import IMGS, SEPARADOR_PAGINA
@@ -31,7 +32,8 @@ from adaptadores.calidad_ocr import capa_pdf_dudosa
 
 # formatos que abre textutil (macOS) o LibreOffice (Linux)
 LEGACY = {".doc", ".rtf", ".odt", ".wordml"}
-DOCS = {".docx", ".pdf", ".xlsx", ".txt", ".md", ".csv"} | IMGS | LEGACY
+EXTENSION_DOCX = ".docx"
+DOCS = {EXTENSION_DOCX, ".pdf", ".xlsx", ".txt", ".md", ".csv"} | IMGS | LEGACY
 
 CACHE = Path.home() / ".cache" / "notaria-ocr"
 OCR_MODELS = CACHE / "models"
@@ -102,12 +104,17 @@ _FORMATO_CACHE = 3
 # 5: la capa de texto de un PDF se lee por filas, como el OCR (F43).
 # 6: la página escaneada con un encabezado digital se lee por OCR (copia literal).
 _FORMATO_TEXTO = 6
+# F82: desde aquí el .docx tiene su propia forma, porque no pasa por el OCR: un
+# cambio en su lectura no obliga a releer los PDF, ni uno en el OCR, el .docx.
+# 1: la numeración automática de Word se escribe en el texto (F82).
+_FORMATO_DOCX = 1
 # Letras y cifras de una capa que es solo encabezado o pie (SUNARP: ~90).
 MAX_ENCABEZADO = 400
 
 
-def version_extractor() -> str:
-    """Identidad estable de los recursos y opciones que producen el texto.
+def version_extractor(nombre: str = "") -> str:
+    """Identidad estable de los recursos y opciones que producen el texto de
+    ``nombre``; el .docx tiene la suya (F82).
 
     Incluye la version de rapidocr: los modelos pueden ser los mismos y aun asi
     la libreria cambiar el preproceso o el postproceso, y entonces el texto
@@ -116,6 +123,9 @@ def version_extractor() -> str:
     altera el texto y su version sube a menudo, lo que invalidaria la cache sin
     motivo.
     """
+    # como el filtro de services (iendswith): Path(".docx").suffix es ""
+    if nombre.lower().endswith(EXTENSION_DOCX):
+        return _huella({"formato_docx": _FORMATO_DOCX})
     identidad = {
         "modelos": sorted(_OCR_FILES.items()),
         "use_cls": _OCR_USE_CLS,
@@ -131,6 +141,10 @@ def version_extractor() -> str:
     if motor() != "onnxruntime":
         identidad["motor"] = motor()
         identidad[motor()] = importlib.metadata.version(motor())
+    return _huella(identidad)
+
+
+def _huella(identidad: dict) -> str:
     return hashlib.sha256(
         json.dumps(identidad, separators=(",", ":")).encode()
     ).hexdigest()
@@ -731,8 +745,6 @@ def _con_mayusculas(xml: str, estilos: dict, defecto: bool) -> str:
     Pilas: un cuadro de texto anida párrafos y runs dentro de otro run.
     ponytail: sin el XOR de propiedades alternables entre estilos de Word.
     """
-    from html import escape, unescape
-
     xml = RE_CAMBIO_FORMATO.sub("", xml)
     partes, desde, pila = [], 0, {"p": [{}], "r": [{}], "ppr": 0}
     for m in RE_ETIQUETA.finditer(xml):
@@ -751,24 +763,206 @@ def _con_mayusculas(xml: str, estilos: dict, defecto: bool) -> str:
     return "".join(partes) + xml[desde:]
 
 
+# F82: numeración automática de Word. El número no está en el texto del párrafo:
+# Word lo calcula al imprimir con word/numbering.xml. Cada lista (w:num) usa una
+# definición (w:abstractNum) de hasta nueve niveles. Word cuenta por definición,
+# y una lista vuelve a empezar la primera vez que aparece si lo pide
+# (w:startOverride: «Reiniciar en 1», «Establecer valor de numeración»).
+RE_PPR = re.compile(r"<w:pPr>(.*?)</w:pPr>", re.S)
+RE_LISTA = re.compile(r'<w:num\b[^>]*\bw:numId="(\d+)"[^>]*>(.*?)</w:num>', re.S)
+RE_DEFINICION = re.compile(
+    r'<w:abstractNum\b[^>]*\bw:abstractNumId="(\d+)"[^>]*>(.*?)</w:abstractNum>', re.S
+)
+RE_NIVEL = re.compile(r'<w:lvl\b[^>]*\bw:ilvl="(\d)"[^>]*>(.*?)</w:lvl>', re.S)
+RE_CAMBIO_NIVEL = re.compile(
+    r'<w:lvlOverride\b[^>]*\bw:ilvl="(\d)"[^>]*>(.*?)</w:lvlOverride>', re.S
+)
+RE_LEGAL = re.compile(r'<w:isLgl\b(?:[^>]*?\bw:val="([^"]*)")?')
+# párrafo borrado o movido con control de cambios: Word no lo imprime ni lo cuenta
+RE_MARCA_QUITADA = re.compile(r"<w:(?:del|moveFrom)\b")
+RE_CIFRA = re.compile(r"%([1-9])")
+_ROMANOS = (
+    (1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"),
+    (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i"),
+)  # fmt: skip
+# la tabulación tras el número se lee con dos espacios, como RE_TAB
+_SEPARADORES = {"space": " ", "nothing": ""}
+
+
+def _romano(n: int) -> str:
+    letras = ""
+    for valor, simbolo in _ROMANOS:
+        veces, n = divmod(n, valor)
+        letras += simbolo * veces
+    return letras
+
+
+def _letra(n: int) -> str:
+    """Tras la «z», Word sigue con «aa», «bb»…"""
+    return chr(ord("a") + (n - 1) % 26) * ((n - 1) // 26 + 1) if n > 0 else ""
+
+
+# Las viñetas y los demás formatos (ordinales en letras, otros alfabetos) no se
+# escriben, como antes de F82.
+_FORMATOS = {
+    "decimal": str,
+    "decimalZero": lambda n: f"{n:02d}",
+    "lowerLetter": _letra,
+    "upperLetter": lambda n: _letra(n).upper(),
+    "lowerRoman": _romano,
+    "upperRoman": lambda n: _romano(n).upper(),
+}
+
+
+def _atributo(xml: str, etiqueta: str, defecto=None):
+    """w:val del primer elemento ``etiqueta`` de ``xml``."""
+    m = re.search(rf'<w:{etiqueta}\b[^>]*?\bw:val="([^"]*)"', xml)
+    return unescape(m[1]) if m else defecto
+
+
+def _cifras(valor, defecto=0) -> int:
+    return int(valor) if valor and valor.isdigit() else defecto
+
+
+def _nivel_de_lista(xml: str) -> dict:
+    legal = RE_LEGAL.search(xml)
+    letra = re.search(r"<w:rPr>(.*?)</w:rPr>", xml, re.S)
+    return {
+        "inicio": _cifras(_atributo(xml, "start")),
+        "formato": _atributo(xml, "numFmt", "decimal"),
+        "texto": _atributo(xml, "lvlText", ""),
+        "separador": _SEPARADORES.get(_atributo(xml, "suff"), "  "),
+        "legal": bool(legal and _caps(legal[1])),
+        "reinicio": _atributo(xml, "lvlRestart"),
+        "letra": letra[1] if letra else "",
+    }
+
+
+def _listas(z) -> dict:
+    """{numId: (definición, {nivel: datos del nivel}, {nivel: reinicio})}."""
+    try:
+        xml = z.read("word/numbering.xml").decode("utf-8", "ignore")
+    except KeyError:
+        return {}
+    definiciones = {
+        m[1]: {int(n[1]): _nivel_de_lista(n[2]) for n in RE_NIVEL.finditer(m[2])}
+        for m in RE_DEFINICION.finditer(xml)
+    }
+    listas = {}
+    for m in RE_LISTA.finditer(xml):
+        definicion = _atributo(m[2], "abstractNumId")
+        if definicion not in definiciones:
+            continue
+        niveles, reinicios = dict(definiciones[definicion]), {}
+        for cambio in RE_CAMBIO_NIVEL.finditer(m[2]):
+            nivel = int(cambio[1])
+            if (valor := _atributo(cambio[2], "startOverride", "")).isdigit():
+                reinicios[nivel] = int(valor)
+            if propio := RE_NIVEL.search(cambio[2]):
+                niveles[nivel] = _nivel_de_lista(propio[2])
+        listas[m[1]] = (definicion, niveles, reinicios)
+    return listas
+
+
+def _numero(nivel: dict, niveles: dict, valores: list) -> str:
+    """El número como lo imprime Word, o "" si no lleva cifras ni letras."""
+    if nivel["formato"] not in _FORMATOS:
+        return ""
+    texto, partes, desde = nivel["texto"], [], 0
+    for m in RE_CIFRA.finditer(texto):
+        otro = int(m[1]) - 1
+        formato = "decimal" if nivel["legal"] else niveles.get(otro, {}).get("formato")
+        if formato not in _FORMATOS:
+            return ""
+        partes += [texto[desde : m.start()], _FORMATOS[formato](valores[otro])]
+        desde = m.end()
+    return "".join(partes) + texto[desde:]
+
+
+class _CuentaWord:
+    """Cuenta los párrafos numerados de una parte del .docx como lo hace Word."""
+
+    def __init__(self, listas: dict):
+        self.listas, self.cuenta, self.usadas = listas, {}, set()
+
+    def _contar(self, num: str, nivel: int) -> list[int]:
+        """Valor de cada nivel de la lista tras contar este párrafo."""
+        definicion, niveles, reinicios = self.listas[num]
+        if num not in self.usadas:
+            self.usadas.add(num)
+            for otro in reinicios:
+                self.cuenta.pop((definicion, otro), None)
+
+        def inicio(otro):
+            return reinicios.get(otro, niveles.get(otro, {}).get("inicio", 0))
+
+        clave = (definicion, nivel)
+        self.cuenta[clave] = (
+            self.cuenta[clave] + 1 if clave in self.cuenta else inicio(nivel)
+        )
+        for otro in range(nivel + 1, 9):
+            # w:lvlRestart: el subnivel vuelve a empezar tras un nivel menor a
+            # ese número; con 0, nunca
+            reinicio = niveles.get(otro, {}).get("reinicio")
+            if reinicio is None or nivel < _cifras(reinicio, 9):
+                self.cuenta.pop((definicion, otro), None)
+        return [self.cuenta.get((definicion, otro), inicio(otro)) for otro in range(9)]
+
+    def run(self, ppr: str) -> str:
+        """Run con el número del párrafo de ``ppr`` y su separador, o ""."""
+        num = _atributo(ppr, "numId")
+        if num not in self.listas or RE_MARCA_QUITADA.search(ppr):
+            return ""
+        nivel = _cifras(_atributo(ppr, "ilvl"))
+        valores = self._contar(num, nivel)
+        niveles = self.listas[num][1]
+        if nivel not in niveles or not (
+            numero := _numero(niveles[nivel], niveles, valores)
+        ):
+            return ""
+        # el número lleva el formato de la marca de párrafo y el de su nivel
+        marca = re.search(r"<w:rPr>(.*?)</w:rPr>", ppr, re.S)
+        letra = (marca[1] if marca else "") + niveles[nivel]["letra"]
+        texto = escape(numero + niveles[nivel]["separador"], quote=False)
+        return (
+            f'<w:r><w:rPr>{letra}</w:rPr><w:t xml:space="preserve">{texto}</w:t></w:r>'
+        )
+
+
+def _con_numeracion(xml: str, listas: dict) -> str:
+    """F82: pone al inicio de cada párrafo numerado el número que imprime Word."""
+    if not listas:
+        return xml
+    cuenta, partes, desde = _CuentaWord(listas), [], 0
+    for m in RE_PPR.finditer(xml):
+        if run := cuenta.run(m[1]):
+            partes += [xml[desde : m.end()], run]
+            desde = m.end()
+    return "".join(partes) + xml[desde:]
+
+
 def _docx(p: Path) -> str:
     """Se lee el XML en crudo y no con python-docx porque `document.paragraphs`
     no entra a los cuadros de texto (w:txbxContent) ni a los encabezados. En este
     caso real ahi vivia una nota al notario con una errata («CONSTACIA») que se
     perdia entera."""
     import zipfile
-    from html import unescape
 
     lineas = []
     with zipfile.ZipFile(p) as z:
         estilos, defecto = _estilos_caps(z)
+        listas = _listas(z)
         nombres = sorted(
             (n for n in z.namelist() if PARTES_DOCX.fullmatch(n)),
             key=lambda n: (n != "word/document.xml", n),
         )
         for n in nombres:
-            xml = _con_mayusculas(z.read(n).decode("utf-8", "ignore"), estilos, defecto)
-            xml = RE_TAB.sub("<w:t>  </w:t>", RE_FALLBACK.sub("", xml))
+            # sin la copia de los cuadros de texto ni el formato anterior a un
+            # cambio controlado, que Word no imprime ni cuenta al numerar
+            xml = z.read(n).decode("utf-8", "ignore")
+            xml = RE_FALLBACK.sub("", RE_CAMBIO_FORMATO.sub("", xml))
+            xml = _con_mayusculas(_con_numeracion(xml, listas), estilos, defecto)
+            xml = RE_TAB.sub("<w:t>  </w:t>", xml)
             # F27: dentro de una tabla, cada fila es una linea con sus celdas
             # separadas por dos espacios, como ocr_lineas; una tabla anidada se
             # aplana dentro de su celda. Fuera de tablas, un parrafo por linea.
@@ -833,7 +1027,7 @@ def _leer_imagen(p: Path) -> dict:
 def _leer_informes(p):
     s = p.suffix.lower()
     p = p.resolve(strict=True)
-    if s == ".docx":
+    if s == EXTENSION_DOCX:
         return (_informe_nativo(_docx(p), "texto_nativo"),)
     if s in LEGACY:
         return (_informe_nativo(_legacy(p), "texto_nativo"),)

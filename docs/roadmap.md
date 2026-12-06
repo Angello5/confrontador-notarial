@@ -97,6 +97,7 @@ reservada para el flujo entre dos personas.
 | **F79** | Incongruencias con reglas y menos avisos falsos de ortografía | La numeración salteada dice qué falta, también en subnumerales, artículos y dentro de un párrafo; el reparto se suma en listas, acciones y aportes; el precio se compara con su forma de pago; se avisa si se cita una cláusula que no existe; los nombres propios ya no se marcan como erratas (`specs/060-reglas-incongruencias/`) | F30, F64 | Solo código, sin modelos. Las reglas nuevas `SUMA` y `REMISION` son MEDIA, como `CORRELATIVO` |
 | **F80** | Copia literal de SUNARP | La copia literal escaneada se lee entera, se muestra como una ficha del inmueble y se cotejan partida, titular actual, cuota ideal y área con el borrador (`specs/061-copia-literal/`) | F31, F79 | Solo código, sin modelos. `COPIA_LITERAL` es MEDIA y no corrige automáticamente |
 | **F81** | Worker principal y respaldo | Una PC del dominio lee los documentos y el servidor solo procesa si ella no está activa; cada documento dice qué equipo lo leyó; `descargar_modelos` aprovisiona un equipo nuevo. Desplegada y verificada el 2026-12-06 (commit `564686f`): la PC es principal y el servidor respaldo. Falta la prueba de apagado (T015) ([quickstart](../specs/062-worker-principal-respaldo/quickstart.md)) | F8, F76 | Constitución 2.4.0: un worker por equipo, archivos en carpetas compartidas del servidor y PostgreSQL limitado a los dos equipos; la PC sin cifrar desde la 2.5.0 |
+| **F82** | Numeración automática de Word | El texto del `.docx` trae los números y letras que pone Word («1.», «2.1», «a)»), y la regla de numeración ya no ve saltos que no existen (`specs/063-numeracion-word/`) | F50, F79 | Solo código, sin modelos. El `.docx` tiene su propia versión del extractor: el borrador se relee solo y los PDF conservan su texto. Se retira FR-013 de F79, que ya no hace falta |
 
 ### Pendiente fuera de las fases
 
@@ -222,6 +223,8 @@ F77: interfaz fluida. El usuario pidió que la interfaz se sienta más fluida. F
 F79: incongruencias con reglas. El usuario reportó sugerencias sin sentido (a un nombre propio, «alado») y pidió detectar un ítem que falta en una numeración y un reparto que no suma 100 %. El 2026-12-02 eligió ampliar las reglas y probar aparte un modelo generativo, fuera del ERP. Alcance en `specs/060-reglas-incongruencias/`.
 
 F80: copia literal de SUNARP. La notaría reportó que el ERP no validaba la copia literal: sus páginas escaneadas no se leían y lo leído no se cotejaba. El 2026-12-03 el usuario eligió cotejar partida, titular, cuota ideal y área, y mostrarla como ficha. Alcance en `specs/061-copia-literal/`.
+
+F82: numeración automática de Word. El 2026-12-03, en la demo, la regla de numeración avisó que faltaba un «2.2» que Word sí imprime: lo pone su numeración automática y la lectura del `.docx` no lo traía. El usuario pidió leer esa numeración. Alcance en `specs/063-numeracion-word/`.
 
 ## Prompts de arranque para `/speckit-specify`
 

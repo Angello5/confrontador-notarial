@@ -2436,25 +2436,17 @@ def _salto(valores, textos) -> str:
     return f"después de {de_anterior} viene {de_actual}"
 
 
-def _rompe_serie(
-    series: dict, clave: str, valor: int, seguidos_minimos: int = 1
-) -> tuple[int, int] | None:
+def _rompe_serie(series: dict, clave: str, valor: int) -> tuple[int, int] | None:
     """F79: (anterior, esperado) si ``valor`` salta o repite en una serie que empezó
-    en 1; una serie que no empieza en 1 o un salto grande no se revisa. Un salto
-    tras menos de ``seguidos_minimos`` números seguidos tampoco."""
-    anterior, seguidos = series.get(clave, (None, 0))
+    en 1; una serie que no empieza en 1 o un salto grande no se revisa."""
+    anterior = series.get(clave)
     if valor == 1:
-        series[clave] = (1, 1)
+        series[clave] = 1
         return None
     if anterior is None or not anterior <= valor <= anterior + 1 + MAX_FALTAN:
         return None
-    if valor == anterior + 1:
-        series[clave] = (valor, seguidos + 1)
-        return None
-    series[clave] = (valor, 1)
-    if valor > anterior and seguidos < seguidos_minimos:
-        return None
-    return anterior, anterior + 1
+    series[clave] = valor
+    return None if valor == anterior + 1 else (anterior, anterior + 1)
 
 
 def _observacion_correlativo(hallado, correcto, detalle: str, clausula="") -> str:
@@ -2544,9 +2536,7 @@ class _Numeracion:
 
     def _de_serie(self, m: re.Match, clave: str, prefijo: str) -> str | None:
         valor = int(m[2])
-        # Word puede numerar algunos párrafos solo («2.2») y ese número no llega
-        # al texto: un salto tras un único número escrito no se avisa.
-        roto = _rompe_serie(self.series, clave, valor, seguidos_minimos=2)
+        roto = _rompe_serie(self.series, clave, valor)
         if not roto:
             return None
         valores = (roto[0], valor, roto[1])

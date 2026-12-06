@@ -147,6 +147,18 @@ def test_solo_se_sugiere_una_palabra_muy_parecida(palabra, sugerencia):
             "[CORRELATIVO] «CUARTO» debe decir «TERCERO»   "
             "(falta TERCERO: después de SEGUNDO viene CUARTO)",
         ),
+        # F82: el texto del .docx trae la numeración automática de Word, así que un
+        # salto tras un único número escrito se avisa (se quitó FR-013 de F79).
+        (
+            "SEGUNDA.- X\n2.1. UNO\n2.3 TRES\n2.4. CUATRO\n2.5 CINCO",
+            "[CORRELATIVO] «2.3» debe decir «2.2»   "
+            "(falta 2.2: después de 2.1 viene 2.3; cláusula SEGUNDA)",
+        ),
+        (
+            "ARTÍCULO 1.- UNO\nARTÍCULO 3.- TRES\nARTÍCULO 4.- CUATRO",
+            "[CORRELATIVO] «ARTICULO 3.-» debe decir «ARTICULO 2.-»   "
+            "(falta 2: después de 1 viene 3)",
+        ),
     ],
 )
 def test_numeracion_con_un_item_que_falta_o_se_repite(borrador, esperada):
@@ -173,10 +185,6 @@ def test_numeracion_con_un_item_que_falta_o_se_repite(borrador, esperada):
         "SE OBLIGA A: A) PAGAR EL PRECIO PACTADO; B) ENTREGAR EL BIEN LIBRE; "
         "C) FIRMAR LA ESCRITURA.",
         "EN PRIMER LUGAR Y PRIMERA HIPOTECA; EN TERCERO, NADA.",
-        # Word numera algunos párrafos solo (2.2) y ese número no llega al texto:
-        # un salto tras un único número escrito no se avisa.
-        "SEGUNDA.- X\n2.1. UNO\n2.3 TRES\n2.4. CUATRO\n2.5 CINCO",
-        "ARTÍCULO 1.- UNO\nARTÍCULO 3.- TRES\nARTÍCULO 4.- CUATRO",
     ],
 )
 def test_numeracion_correcta_o_remision_no_avisa(borrador):
