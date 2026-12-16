@@ -108,6 +108,8 @@ ERP_LOGO = os.environ.get("ERP_LOGO", "").strip()
 # Ícono de la pestaña del navegador (URL de una imagen), igual de configurable.
 ERP_ICONO = os.environ.get("ERP_ICONO", "").strip()
 ERP_DIRECCION = os.environ.get("ERP_DIRECCION", "").strip()
+# Enlace del menú al módulo Agente notarial (otro repositorio); vacío = no se muestra.
+ERP_AGENTE_URL = os.environ.get("ERP_AGENTE_URL", "").strip()
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
@@ -196,5 +198,6 @@ SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = not DEBUG
 SESSION_COOKIE_NAME = "confrontador_sesion"
 CSRF_COOKIE_NAME = "confrontador_csrftoken"
 LOGIN_URL = "login"
-LOGIN_REDIRECT_URL = "/"
+# Por nombre, no "/": así sirve también bajo un prefijo (/confrontador/ en la demo).
+LOGIN_REDIRECT_URL = "home"
 LOGOUT_REDIRECT_URL = "login"

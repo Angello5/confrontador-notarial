@@ -15,7 +15,7 @@
 <script src="{% static 'js/inicio-admin.js' %}?v={{ static_v }}"></script>
 {{ datos_inicio|json_script:"datos-inicio" }}
 {# F57: en papel solo van los hijos marcados .imprimir; el resto es de pantalla. #}
-<div class="pila inicio-admin" x-data="inicioAdmin(JSON.parse(document.getElementById('datos-inicio').textContent))" x-init="iniciar()">
+<div class="pila inicio-admin" data-url-datos="{% url 'home_datos' %}" x-data="inicioAdmin(JSON.parse(document.getElementById('datos-inicio').textContent))" x-init="iniciar()">
   <header class="solo-impresion reporte imprimir">
     {% if erp_logo %}<img class="marca-logo" src="{{ erp_logo }}" alt="">{% endif %}
     <p class="reporte-meta">{{ erp_nombre }}</p>

@@ -86,3 +86,19 @@ def test_las_pruebas_no_usan_la_carpeta_real_de_originales():
     carpeta = Path(settings.EXPEDIENTES_ORIGINALES_DIR)
     assert carpeta != Path.home() / "notaria-originales"
     assert carpeta.is_relative_to(Path(gettempdir()).resolve())
+
+
+@pytest.mark.django_db
+@override_settings(ERP_AGENTE_URL="https://agente.ejemplo/")
+def test_el_menu_enlaza_al_modulo_agente_si_esta_configurado(client, usuario_ficticio):
+    client.force_login(usuario_ficticio)
+    assert (
+        'href="https://agente.ejemplo/"' in client.get(reverse("home")).content.decode()
+    )
+
+
+@pytest.mark.django_db
+@override_settings(ERP_AGENTE_URL="")
+def test_sin_agente_configurado_no_hay_enlace(client, usuario_ficticio):
+    client.force_login(usuario_ficticio)
+    assert "Agente notarial" not in client.get(reverse("home")).content.decode()

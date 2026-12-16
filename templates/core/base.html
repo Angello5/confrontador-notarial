@@ -48,6 +48,13 @@
                   </ul>
                 </li>
               {% endif %}
+              {% if erp_agente_url %}
+                <li>
+                  <a href="{{ erp_agente_url }}" title="Agente notarial">
+                    <svg class="ico" aria-hidden="true"><use href="#i-message"/></svg><span>Agente</span>
+                  </a>
+                </li>
+              {% endif %}
             </ul>
           </div>
           {% if es_administrador %}

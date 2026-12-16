@@ -171,7 +171,7 @@
         const pedido = (this.pedido = this.pedido + 1);
         const consulta = parametros(this);
         try {
-          const respuesta = await fetch(`/inicio/datos/?${consulta}`, {
+          const respuesta = await fetch(`${document.querySelector('[data-url-datos]').dataset.urlDatos}?${consulta}`, {
             headers: { Accept: 'application/json' },
             credentials: 'same-origin',
           });
