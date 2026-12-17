@@ -24,6 +24,8 @@ expedientes_locales/
 *.bmp
 *.webp
 tests/fixtures/
+# Módulo agente: viene del repo agente_notarial (se enlaza al desplegar).
+/agente
 !docs/*.png
 
 # ---- Secretos ----

@@ -108,8 +108,6 @@ ERP_LOGO = os.environ.get("ERP_LOGO", "").strip()
 # Ícono de la pestaña del navegador (URL de una imagen), igual de configurable.
 ERP_ICONO = os.environ.get("ERP_ICONO", "").strip()
 ERP_DIRECCION = os.environ.get("ERP_DIRECCION", "").strip()
-# Enlace del menú al módulo Agente notarial (otro repositorio); vacío = no se muestra.
-ERP_AGENTE_URL = os.environ.get("ERP_AGENTE_URL", "").strip()
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
@@ -126,6 +124,19 @@ TEMPLATES = [
     },
 ]
 WSGI_APPLICATION = "config.wsgi.application"
+
+# Módulo Agente notarial (repo agente_notarial): la carpeta agente/ se copia o enlaza
+# en la raíz del proyecto al desplegar. Apagado por defecto; encendido suma sus
+# pantallas, su grupo en el menú y sus ajustes (variables AGENTE_* del entorno).
+ERP_MODULO_AGENTE = os.environ.get("ERP_MODULO_AGENTE", "").lower() in {
+    "1",
+    "true",
+    "yes",
+}
+if ERP_MODULO_AGENTE:
+    INSTALLED_APPS.append("agente")
+    TEMPLATES[0]["OPTIONS"]["context_processors"].append("agente.contexto.menu")
+    from agente.ajustes import *  # noqa: E402, F403
 ASGI_APPLICATION = "config.asgi.application"
 
 _clave_db = os.environ.get("DB_PASSWORD")
@@ -198,6 +209,5 @@ SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = not DEBUG
 SESSION_COOKIE_NAME = "confrontador_sesion"
 CSRF_COOKIE_NAME = "confrontador_csrftoken"
 LOGIN_URL = "login"
-# Por nombre, no "/": así sirve también bajo un prefijo (/confrontador/ en la demo).
-LOGIN_REDIRECT_URL = "home"
+LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "login"

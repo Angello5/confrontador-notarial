@@ -38,6 +38,21 @@ Para la capa de prosa experimental (`experimental/`, fuera del ERP), copia
 `.env.example` a `.env` y pon tu clave, o exporta `GEMINI_API_KEY`. Sin clave,
 todo lo demás sigue funcionando.
 
+### Módulo Agente (opcional)
+
+El agente notarial (repo `agente_notarial`) se instala dentro de este ERP: mismo
+ingreso, misma base de datos y su grupo «Agente» (Consulta, Criterios,
+Biblioteca) en el menú. Para encenderlo:
+
+```bash
+ln -s ../agente_notarial/agente agente   # o copia la carpeta al desplegar
+export ERP_MODULO_AGENTE=1               # más las variables AGENTE_* del agente
+python manage.py migrate
+python manage.py procesar_fuentes --continuo   # worker de la biblioteca
+```
+
+Sin `ERP_MODULO_AGENTE` el ERP no importa nada del agente.
+
 ## Uso
 
 ### ERP (Django)
