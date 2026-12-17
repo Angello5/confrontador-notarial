@@ -46,6 +46,7 @@ Biblioteca) en el menú. Para encenderlo:
 
 ```bash
 ln -s ../agente_notarial/agente agente   # o copia la carpeta al desplegar
+python -m pip install --require-hashes --only-binary :all: -r requirements-sentido.txt  # tokenizers para e5
 export ERP_MODULO_AGENTE=1               # más las variables AGENTE_* del agente
 python manage.py migrate
 python manage.py procesar_fuentes --continuo   # worker de la biblioteca
