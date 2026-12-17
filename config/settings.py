@@ -124,6 +124,19 @@ TEMPLATES = [
     },
 ]
 WSGI_APPLICATION = "config.wsgi.application"
+
+# Módulo Agente notarial (repo agente_notarial): la carpeta agente/ se copia o enlaza
+# en la raíz del proyecto al desplegar. Apagado por defecto; encendido suma sus
+# pantallas, su grupo en el menú y sus ajustes (variables AGENTE_* del entorno).
+ERP_MODULO_AGENTE = os.environ.get("ERP_MODULO_AGENTE", "").lower() in {
+    "1",
+    "true",
+    "yes",
+}
+if ERP_MODULO_AGENTE:
+    INSTALLED_APPS.append("agente")
+    TEMPLATES[0]["OPTIONS"]["context_processors"].append("agente.contexto.menu")
+    from agente.ajustes import *  # noqa: E402, F403
 ASGI_APPLICATION = "config.asgi.application"
 
 _clave_db = os.environ.get("DB_PASSWORD")

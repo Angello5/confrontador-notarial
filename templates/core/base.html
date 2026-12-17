@@ -7,6 +7,7 @@
     <title>{% block title %}{{ erp_nombre }}{% endblock %}</title>
     {% include "core/_icono.html" %}
     <link rel="stylesheet" href="{% static 'css/erp.css' %}?v={{ static_v }}">
+    {% block head_extra %}{% endblock %}
     <script defer src="{% static 'vendor/alpine/alpine.min.js' %}"></script>
     <script defer src="{% static 'js/clave-visible.js' %}?v={{ static_v }}"></script>
   </head>
@@ -48,6 +49,7 @@
                   </ul>
                 </li>
               {% endif %}
+              {% if agente_menu %}{% include "agente/_menu.html" %}{% endif %}
             </ul>
           </div>
           {% if es_administrador %}

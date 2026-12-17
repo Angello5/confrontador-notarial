@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from functools import lru_cache
 from pathlib import Path
 
@@ -37,6 +38,14 @@ CACHE = Path.home() / ".cache" / "notaria-ocr"
 OCR_MODELS = CACHE / "models"
 SOFFICE = "soffice"
 DPI = 200  # resolución inicial; cambios sujetos a medición
+# Topes ante archivos hostiles (los trae el módulo agente, que lee subidas de
+# cualquier usuario). Se cambian por variable de entorno sin tocar el código.
+MAX_PAGINAS = int(os.environ.get("EXTRACCION_MAX_PAGINAS", 300))
+MAX_DESCOMPRIMIDO = int(
+    os.environ.get("EXTRACCION_MAX_DESCOMPRIMIDO", 200 * 1024 * 1024)
+)
+MAX_RAZON = 100  # un DOCX/XLSX real comprime ~10-20x; más es un ZIP inflado
+MAX_PIXELES = 50_000_000  # por página rasterizada (A3 a 200 ppp ≈ 7,7 M)
 # Marca de agua: con 10 o más cajas inclinadas descartadas se relee la página
 # dejando solo la tinta (gris < 130). Medido en consultas RENIEC impresas:
 # 21–35 cajas con marca y 0–4 sin ella; a 130 la marca desaparece y el texto
@@ -245,11 +254,16 @@ def _leer_pagina_pdf(ruta: str, indice: int) -> dict:
     import pymupdf
 
     with pymupdf.open(ruta) as doc:
-        return ocr_informe(_matriz_pagina(doc[indice].get_pixmap(dpi=DPI)))
+        return ocr_informe(
+            _matriz_pagina(doc[indice].get_pixmap(dpi=_dpi_seguro(doc[indice].rect)))
+        )
 
 
-def _cacheado(clave: bytes, calcular):
-    """Cachea OCR costoso usando también la identidad de sus modelos."""
+def _cacheado(clave: bytes, calcular, guardar: bool = True):
+    """Cachea OCR costoso usando también la identidad de sus modelos. Con
+    guardar=False no lee ni escribe en disco (subidas del agente: no persisten)."""
+    if not guardar:
+        return calcular()
     # Identificador de caché, no firma ni decisión de seguridad.
     identidad = json.dumps(
         {
@@ -431,10 +445,48 @@ def _filas_pdf(pg, tol=4):
     return "\n".join("  ".join(t for _, t in sorted(celdas)) for _, celdas in filas)
 
 
+def _dpi_seguro(rect):
+    """Resolución para rasterizar la página sin pasar MAX_PIXELES."""
+    pixeles = (rect.width / 72 * DPI) * (rect.height / 72 * DPI)
+    if pixeles <= MAX_PIXELES:
+        return DPI
+    dpi = max(1, int(DPI * (MAX_PIXELES / pixeles) ** 0.5))
+    if (rect.width / 72 * dpi) * (rect.height / 72 * dpi) > MAX_PIXELES:
+        raise ValueError("La página es demasiado grande para leerla.")
+    return dpi
+
+
+def _imagen_segura(p):
+    """Rechaza una imagen que pasa MAX_PIXELES antes de decodificarla (Image.open es perezoso)."""
+    from PIL import Image, UnidentifiedImageError
+
+    try:
+        with Image.open(p) as imagen:
+            grande = imagen.width * imagen.height > MAX_PIXELES
+    except (UnidentifiedImageError, OSError):
+        return  # el OCR ya trata la imagen ilegible
+    if grande:
+        raise ValueError("La imagen es demasiado grande para leerla.")
+
+
+def _zip_seguro(p):
+    """Rechaza un ZIP (DOCX, XLSX, ODT…) que al descomprimirse ocuparía demasiado."""
+    with zipfile.ZipFile(p) as z:
+        partes = z.infolist()
+    total = sum(i.file_size for i in partes)
+    comprimido = sum(i.compress_size for i in partes) or 1
+    if total > MAX_DESCOMPRIMIDO or total / comprimido > MAX_RAZON:
+        raise ValueError("El archivo comprimido es demasiado grande al abrirlo.")
+
+
 def _pdf_informe(p):
     import pymupdf
 
     with pymupdf.open(p) as doc:
+        if doc.page_count > MAX_PAGINAS:
+            raise ValueError(
+                f"El PDF tiene {doc.page_count} páginas; el máximo es {MAX_PAGINAS}."
+            )
         capas = [pg.get_text() for pg in doc]
         escaneadas = {
             i for i, pg in enumerate(doc) if _escaneo_con_encabezado(pg, capas[i])
@@ -448,7 +500,10 @@ def _pdf_informe(p):
             lecturas = _en_grupo(_leer_pagina_pdf, [(str(p), i) for i in dudosas])
         else:
             lecturas = (
-                ocr_informe(_matriz_pagina(doc[i].get_pixmap(dpi=DPI))) for i in dudosas
+                ocr_informe(
+                    _matriz_pagina(doc[i].get_pixmap(dpi=_dpi_seguro(doc[i].rect)))
+                )
+                for i in dudosas
             )
         paginas = []
         for i, pg in enumerate(doc):
@@ -809,8 +864,8 @@ def leer_paginas(p: Path) -> tuple[str, ...]:
     return tuple(pagina["texto"] for pagina in _leer_informes(p))
 
 
-def leer_con_calidad(p: Path) -> dict:
-    paginas = _leer_informes(p)
+def leer_con_calidad(p: Path, cache: bool = True) -> dict:
+    paginas = _leer_informes(p, cache)
     return {
         "texto": SEPARADOR_PAGINA.join(pagina["texto"] for pagina in paginas),
         "calidad": {
@@ -830,9 +885,21 @@ def _leer_imagen(p: Path) -> dict:
     return ocr_informe(p)
 
 
-def _leer_informes(p):
+def _leer_informes(p, cache=True):
     s = p.suffix.lower()
     p = p.resolve(strict=True)
+    # Falla cerrado: por extensión, por firma o por contenido. Un ZIP renombrado a .doc o
+    # roto tampoco llega a soffice sin revisar (_zip_seguro rechaza el que no se abre).
+    # ponytail: se confía en el tamaño declarado; los lectores Python no pasan de él y
+    # soffice tiene timeout y MemoryMax; descomprimir contando si un ZIP mentiroso importa.
+    with open(p, "rb") as f:
+        firma = f.read(4)
+    if (
+        s in {".docx", ".xlsx", ".odt"}
+        or firma == b"PK\x03\x04"
+        or zipfile.is_zipfile(p)
+    ):
+        _zip_seguro(p)
     if s == ".docx":
         return (_informe_nativo(_docx(p), "texto_nativo"),)
     if s in LEGACY:
@@ -840,7 +907,7 @@ def _leer_informes(p):
     if s == ".xlsx":
         return (_informe_nativo(_xlsx(p), "texto_nativo"),)
     if s == ".pdf":
-        paginas = _cacheado(p.read_bytes(), lambda: list(_pdf_informe(p)))
+        paginas = _cacheado(p.read_bytes(), lambda: list(_pdf_informe(p)), cache)
         if isinstance(paginas, str):
             paginas = [paginas]
         return tuple(
@@ -850,7 +917,8 @@ def _leer_informes(p):
             for pg in paginas
         )
     if s in IMGS:
-        pagina = _cacheado(p.read_bytes(), lambda: _leer_imagen(p))
+        _imagen_segura(p)
+        pagina = _cacheado(p.read_bytes(), lambda: _leer_imagen(p), cache)
         if isinstance(pagina, str):
             pagina = _informe_nativo(pagina, "historico", ["calidad_no_disponible"])
         return (pagina,)

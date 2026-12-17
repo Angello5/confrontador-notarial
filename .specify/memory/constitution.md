@@ -94,6 +94,14 @@ Sync Impact Report
   no cifrarlo; la caché de OCR queda protegida por los permisos del perfil de
   la cuenta del worker, no frente al robo del disco
 - Fecha: 2026-12-04
+- Version: 2.5.0 → 3.0.0 (MAJOR: se redefine el principio I)
+- Principios modificados: I. Determinismo y reproducibilidad (excepción del
+  módulo Agente, con interruptor y sin autoridad sobre el confrontador)
+- Motivo: el usuario decidió el 2026-12-16 un solo ERP: el agente notarial
+  (repo `agente_notarial`, consulta asistida con modelo generativo) se instala
+  dentro como módulo, con un solo ingreso y un solo menú. Pendiente la
+  aprobación de la notaría antes del merge
+- Fecha: 2026-12-16
 - TODO pendientes: ninguno.
 -->
 
@@ -115,6 +123,19 @@ la minuta y los documentos del cliente, y señalar las diferencias.
   La capa de prosa existente (`revisor_llm.py`, `bench_llm.py`) vive en
   `experimental/`: el ERP no la importa, no la despliega y sus dependencias no
   entran en el ERP.
+- Única excepción: el **módulo Agente** (repo `agente_notarial`), consulta
+  asistida sobre normas y documentos que usa un modelo generativo externo. Sus
+  condiciones:
+  - Interruptor `ERP_MODULO_AGENTE`: apagado por defecto. Apagado, el ERP no
+    importa nada del agente y se comporta exactamente como sin él.
+  - Separado del confrontador: no lee ni cambia expedientes, corridas,
+    hallazgos ni documentos del confrontador, y el confrontador no lo llama.
+    Solo reutiliza el adaptador de extracción de texto para los archivos que
+    recibe.
+  - Sin autoridad: sus respuestas citan la fuente y son apoyo; decide el
+    abogado.
+  - Qué datos salen al servicio externo y con qué controles lo fija la
+    especificación del agente en su repo.
 - Capas permitidas: **regla** (datos duros), **léxico** (corpus de escrituras
   firmadas), **ortografía** (hunspell `es_PE` + lista de la casa) y
   **sentido** (F61, CR-01 de la Adenda N.° 01).
@@ -378,4 +399,4 @@ con teclado, foco visible y contraste suficiente.
 - El "Constitution Check" de cada `plan.md` verifica los principios I–VIII; una
   violación bloquea el plan o se justifica en "Complexity Tracking".
 
-**Version**: 2.5.0 | **Ratified**: 2026-09-16 | **Last Amended**: 2026-12-04
+**Version**: 3.0.0 | **Ratified**: 2026-09-16 | **Last Amended**: 2026-12-16
