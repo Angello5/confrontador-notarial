@@ -58,3 +58,27 @@ def test_sin_cache_no_deja_texto_en_disco(tmp_path, monkeypatch):
     doc.save(ruta)
     extraccion.leer_con_calidad(ruta, cache=False)
     assert not (tmp_path / "cache").exists() or not any((tmp_path / "cache").iterdir())
+
+
+def test_zip_disfrazado_de_doc_tambien_se_revisa(tmp_path):
+    """El tope va por contenido, no por extensión: un ZIP inflado como .doc no llega a soffice."""
+    ruta = tmp_path / "disfrazado.doc"
+    with zipfile.ZipFile(ruta, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("contenido.xml", "0" * 2_000_000)
+    with pytest.raises(ValueError, match="comprimido"):
+        extraccion.leer_con_calidad(ruta, cache=False)
+
+
+def test_pagina_absurda_se_rechaza_aunque_baje_la_resolucion():
+    with pytest.raises(ValueError, match="demasiado grande"):
+        extraccion._dpi_seguro(pymupdf.Rect(0, 0, 10_000_000, 10_000_000))
+
+
+def test_imagen_con_demasiados_pixeles_se_rechaza(tmp_path, monkeypatch):
+    from PIL import Image
+
+    monkeypatch.setattr(extraccion, "MAX_PIXELES", 100)
+    ruta = tmp_path / "grande.png"
+    Image.new("RGB", (20, 20), "white").save(ruta)
+    with pytest.raises(ValueError, match="demasiado grande"):
+        extraccion.leer_con_calidad(ruta, cache=False)
