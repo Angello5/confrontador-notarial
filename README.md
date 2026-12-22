@@ -57,6 +57,12 @@ La lectura de escaneos se ajusta con `OCR_MOTOR` (`onnxruntime` por defecto, u
 `openvino`), `OCR_PROCESOS` (1) y `OCR_HILOS` (1 con varios procesos); sin
 configurar nada se lee como antes de F76. Detalle en
 [el contrato de F76](specs/057-lectura-paralela/contracts/configuracion.md).
+Un documento que pasa uno de estos topes queda en error sin leerse (F83):
+`EXTRACCION_MAX_PAGINAS` (300 por PDF), `EXTRACCION_MAX_PIXELES` (50 millones por
+hoja escaneada, a 200 ppp), `EXTRACCION_MAX_DESCOMPRIMIDO` (209715200 bytes, 200 MB)
+y `EXTRACCION_MAX_RAZON` (100, descomprimido entre comprimido). Los valores deben
+ser iguales en los dos equipos. Detalle en
+[la especificación de F83](specs/064-topes-lectura/spec.md).
 Un worker por equipo: uno principal y uno de respaldo (F81). `WORKER_ROL`
 (`principal` o `respaldo`) y `WORKER_RESPALDO_ESPERA` (60 s) los configuran; sin
 `WORKER_ROL` el worker es el de antes. El respaldo solo procesa si el principal

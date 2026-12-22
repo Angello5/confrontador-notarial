@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from functools import lru_cache
 from pathlib import Path
 
@@ -77,6 +78,19 @@ def _entero(nombre: str, defecto: int) -> int:
     if not valor.isdigit() or int(valor) < 1:
         raise ValueError(f"{nombre} debe ser un entero mayor o igual que 1.")
     return int(valor)
+
+
+# F83: topes de un documento. Sin ellos, un solo archivo agota la memoria del
+# worker. Las mediciones están en specs/064-topes-lectura. No entran en
+# version_extractor(): deciden si un documento se lee, no qué texto sale.
+MAX_PAGINAS = _entero("EXTRACCION_MAX_PAGINAS", 300)
+MAX_PIXELES = _entero("EXTRACCION_MAX_PIXELES", 50_000_000)  # de una hoja a DPI
+MAX_DESCOMPRIMIDO = _entero("EXTRACCION_MAX_DESCOMPRIMIDO", 200 * 1024 * 1024)
+MAX_RAZON = _entero("EXTRACCION_MAX_RAZON", 100)  # descomprimido / comprimido
+
+
+class TopeSuperado(ValueError):
+    """El documento pide más recursos de los que se dan a una lectura (F83)."""
 
 
 def procesos() -> int:
@@ -435,6 +449,8 @@ def _pdf_informe(p):
     import pymupdf
 
     with pymupdf.open(p) as doc:
+        if doc.page_count > MAX_PAGINAS:
+            raise TopeSuperado("El PDF tiene demasiadas páginas.")
         capas = [pg.get_text() for pg in doc]
         escaneadas = {
             i for i, pg in enumerate(doc) if _escaneo_con_encabezado(pg, capas[i])
@@ -442,6 +458,8 @@ def _pdf_informe(p):
         dudosas = [
             i for i, txt in enumerate(capas) if capa_pdf_dudosa(txt) or i in escaneadas
         ]
+        if any(abs(doc[i].rect) * DPI**2 / 72**2 > MAX_PIXELES for i in dudosas):
+            raise TopeSuperado("El PDF tiene una hoja demasiado grande.")
         if procesos() > 1 and dudosas:
             # F76: cada página escaneada se lee sola, así que el reparto no
             # cambia el resultado; el orden lo da el índice.
@@ -523,9 +541,34 @@ def _pdf(p: Path) -> str:
     return SEPARADOR_PAGINA.join(_pdf_paginas(p))
 
 
+def _zip_seguro(p: Path, sufijo: str = "") -> None:
+    """Rechaza un ZIP que ocupa demasiado al abrirse (F83).
+
+    Cuenta los bytes que salen de cada parte y no los declarados, que escribe
+    quien crea el archivo: con un tamaño falso, ZipFile.read descomprime hasta
+    1 GB antes de recortar. Una parte repetida cuenta cada vez que se lee.
+    """
+    with zipfile.ZipFile(p) as z:
+        partes = [z.getinfo(n) for n in z.namelist() if n.endswith(sufijo)]
+        libre = min(MAX_DESCOMPRIMIDO, MAX_RAZON * sum(i.compress_size for i in partes))
+        for parte in partes:
+            # zipfile solo descomprime deflate por trozos; los formatos de oficina
+            # no usan otro método.
+            if parte.compress_type not in {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED}:
+                raise TopeSuperado("El archivo usa una compresión no admitida.")
+            # Se lee hasta un byte más de lo libre, sin comprobar el CRC declarado.
+            parte.file_size, parte.CRC = libre + 1, None
+            with z.open(parte) as f:
+                while bloque := f.read(1 << 20):
+                    libre -= len(bloque)
+            if libre < 0:
+                raise TopeSuperado("El archivo ocupa demasiado al descomprimirse.")
+
+
 def _xlsx(p: Path) -> str:
     import openpyxl
 
+    _zip_seguro(p)
     wb = openpyxl.load_workbook(p, data_only=True, read_only=True)
     try:
         return "\n".join(
@@ -606,8 +649,14 @@ def _soffice(
 def _legacy(p: Path) -> str:
     """Word 97-2003 y compañía, via textutil en macOS o LibreOffice en Linux. Un
     .doc no es un zip sino un contenedor OLE, asi que python-docx no puede con el."""
+    p = _ruta_legacy(p)
+    # F83: el conversor abre como ZIP lo que lo sea, también un .doc renombrado. El
+    # de Word es OLE y no se revisa, aunque lleve un ZIP dentro.
+    with open(p, "rb") as f:
+        es_zip = f.read(4) == b"PK\x03\x04"
+    if es_zip or (p.suffix.lower() in {".odt", ".wordml"} and zipfile.is_zipfile(p)):
+        _zip_seguro(p)
     if sys.platform == "darwin":
-        p = _ruta_legacy(p)
         r = subprocess.run(  # noqa: S603 argv sin shell; conversor fijo y ruta como argumento
             ["/usr/bin/textutil", "-convert", "txt", "-stdout", str(p)],
             capture_output=True,
@@ -760,6 +809,7 @@ def _docx(p: Path) -> str:
     from html import unescape
 
     lineas = []
+    _zip_seguro(p, ".xml")  # aquí solo se abre el XML
     with zipfile.ZipFile(p) as z:
         estilos, defecto = _estilos_caps(z)
         nombres = sorted(

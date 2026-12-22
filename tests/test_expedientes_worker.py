@@ -343,3 +343,64 @@ def test_el_worker_no_arranca_con_configuracion_invalida(usuario_ficticio, monke
         call_command("procesar_documentos")
 
     assert tomar_pendiente() is not None
+
+
+# --- F83 ---
+
+
+def test_lo_que_pasa_un_tope_queda_en_error_y_la_cola_sigue(
+    usuario_ficticio, monkeypatch, tmp_path, caplog
+):
+    """Hojas de más, una hoja enorme y un .docx inflado, con los topes reducidos."""
+    import zipfile
+
+    import pymupdf
+
+    from adaptadores import extraccion
+    from expedientes.models import Documento, Expediente
+
+    monkeypatch.setattr(extraccion, "CACHE", tmp_path / "cache")
+    monkeypatch.setattr(extraccion, "MAX_PAGINAS", 2)
+    monkeypatch.setattr(extraccion, "MAX_PIXELES", 1_000_000)
+    with pymupdf.open() as largo, pymupdf.open() as enorme:
+        for _ in range(3):
+            largo.new_page().insert_text((72, 72), "TEXTO FICTICIO " * 5)
+        largo.save(tmp_path / "largo.pdf")
+        # Con tan poco texto, la hoja se dibuja para leerla por OCR.
+        enorme.new_page().insert_text((72, 72), "TEXTO FICTICIO")
+        enorme.save(tmp_path / "enorme.pdf")
+    with zipfile.ZipFile(tmp_path / "inflado.docx", "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("word/document.xml", "<w:p><w:t>FICTICIO</w:t></w:p>")
+        z.writestr("word/header1.xml", " " * 2_000_000)
+    (tmp_path / "normal.txt").write_text("TEXTO FICTICIO")
+    expediente = Expediente.objects.create(
+        codigo="EXP-FICTICIO-F83", creado_por=usuario_ficticio
+    )
+    nombres = ("largo.pdf", "enorme.pdf", "inflado.docx", "normal.txt")
+    documentos = [
+        Documento.objects.create(
+            expediente=expediente,
+            rol="CLIENTE",
+            nombre_original=nombre,
+            hash_archivo=str(indice) * 64,
+            tamano_bytes=(tmp_path / nombre).stat().st_size,
+            ruta_temporal=str(tmp_path / nombre),
+            subido_por=usuario_ficticio,
+        )
+        for indice, nombre in enumerate(nombres)
+    ]
+
+    call_command("procesar_documentos")
+
+    for documento in documentos:
+        documento.refresh_from_db()
+    *rechazados, normal = documentos
+    assert normal.estado == "LISTO"
+    for documento in rechazados:
+        assert documento.estado == "ERROR", documento.nombre_original
+        assert documento.error == "No se pudo procesar el archivo."
+        assert documento.texto_extraido is None
+    # El registro dice que fue un tope y no un archivo dañado, sin nombrarlo.
+    assert caplog.text.count("tipo=TopeSuperado") == 3
+    assert not any(nombre in caplog.text for nombre in nombres)
+    assert not any((tmp_path / nombre).exists() for nombre in nombres)
