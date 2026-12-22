@@ -97,6 +97,7 @@ reservada para el flujo entre dos personas.
 | **F79** | Incongruencias con reglas y menos avisos falsos de ortografía | La numeración salteada dice qué falta, también en subnumerales, artículos y dentro de un párrafo; el reparto se suma en listas, acciones y aportes; el precio se compara con su forma de pago; se avisa si se cita una cláusula que no existe; los nombres propios ya no se marcan como erratas (`specs/060-reglas-incongruencias/`) | F30, F64 | Solo código, sin modelos. Las reglas nuevas `SUMA` y `REMISION` son MEDIA, como `CORRELATIVO` |
 | **F80** | Copia literal de SUNARP | La copia literal escaneada se lee entera, se muestra como una ficha del inmueble y se cotejan partida, titular actual, cuota ideal y área con el borrador (`specs/061-copia-literal/`) | F31, F79 | Solo código, sin modelos. `COPIA_LITERAL` es MEDIA y no corrige automáticamente |
 | **F81** | Worker principal y respaldo | Una PC del dominio lee los documentos y el servidor solo procesa si ella no está activa; cada documento dice qué equipo lo leyó; `descargar_modelos` aprovisiona un equipo nuevo. Desplegada y verificada el 2026-12-06 (commit `564686f`): la PC es principal y el servidor respaldo. Falta la prueba de apagado (T015) ([quickstart](../specs/062-worker-principal-respaldo/quickstart.md)) | F8, F76 | Constitución 2.4.0: un worker por equipo, archivos en carpetas compartidas del servidor y PostgreSQL limitado a los dos equipos; la PC sin cifrar desde la 2.5.0 |
+| **F85** | Lista de kardex por páginas | «Mis kardex», «Mis TV» y «Archivados» cargan una página, y buscar, filtrar y ordenar abarcan la lista entera (`specs/019-panel-expedientes/`) | F59 | Tamaño de página: 25 propuesto, `[NEEDS CLARIFICATION]` |
 
 ### Pendiente fuera de las fases
 
@@ -109,7 +110,8 @@ reservada para el flujo entre dos personas.
   por página en `docs/ocr-tiempos-2026-10-02.md`; qué cuenta como total en
   `specs/040-resumen-errores/spec.md`; supresión de un kardex solo archivado o
   con el código repetido entre kardex y transferencia vehicular en
-  `specs/033-linguistico-tipeo/spec.md`.
+  `specs/033-linguistico-tipeo/spec.md`; tamaño de página de la lista de
+  kardex en `specs/019-panel-expedientes/spec.md` (F85).
 - **F81 tras el despliegue**: prueba de apagado T015, cerrar permisos amplios
   en la PC, `DB_SSLMODE=verify-full` (opcional) y los mensajes `INFO` del rol,
   que no llegan a `erp.log` (`specs/062-worker-principal-respaldo/quickstart.md` §5).

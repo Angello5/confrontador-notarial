@@ -4,6 +4,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -26,6 +27,7 @@ from .services import (
     DocumentoDuplicado,
     aplicar_correcciones,
     confrontar_borrador,
+    contar_por_estado,
     corrida_vigente,
     corridas_con_resumen,
     documentos_por_volver_a_subir,
@@ -33,6 +35,7 @@ from .services import (
     estado_borrador,
     estado_confrontacion,
     expedientes_con_resumen,
+    filas_con_observaciones,
     filas_corrida,
     png_de_vista,
     registrar_corrida,
@@ -45,6 +48,16 @@ from .services import (
     usuario_puede_ver_expediente,
     vista_borrador,
 )
+
+# [NEEDS CLARIFICATION] tamaño propuesto: specs/019-panel-expedientes/spec.md, F85.
+KARDEX_POR_PAGINA = 25
+_FILTROS_ESTADO = {
+    None: "Todos",
+    "LISTO": "Listo",
+    "PROCESANDO": "Procesando",
+    "ERROR": "Con error",
+    "VACIO": "Sin documentos",
+}
 
 
 def _requiere_rol(request):
@@ -205,14 +218,50 @@ def expediente_lista(request, tipo=Expediente.NOTARIAL):
     contexto.update(
         form=form,
         archivados=archivados,
-        expedientes=expedientes_con_resumen(request.user, archivados, tipo),
         vehicular=vehicular,
+        **_pagina_de_lista(request, archivados, tipo),
     )
     return render(
         request,
         "expedientes/lista.html",
         contexto,
     )
+
+
+def _pagina_de_lista(request, archivados, tipo):
+    """F85: la página pedida; buscar, filtrar y ordenar abarcan la lista entera."""
+    expedientes = expedientes_con_resumen(request.user, archivados, tipo)
+    contadores = contar_por_estado(expedientes)
+    buscado = request.GET.get("q", "").replace("\x00", "").strip()
+    estado = request.GET.get("estado")
+    if archivados or estado not in _FILTROS_ESTADO:
+        estado = None
+    antiguos_primero = request.GET.get("orden") == "asc"
+    if buscado:
+        expedientes = expedientes.filter(codigo__icontains=buscado)
+    if estado:
+        expedientes = expedientes.filter(estado=estado)
+    if antiguos_primero:
+        expedientes = expedientes.reverse()
+    pagina = Paginator(expedientes, KARDEX_POR_PAGINA).get_page(
+        request.GET.get("pagina")
+    )
+    # Lo que conservan los enlaces: ni la página ni el panel de crear abierto.
+    filtros = request.GET.copy()
+    for clave in ("pagina", "nuevo"):
+        filtros.pop(clave, None)
+    return {
+        "pagina": pagina,
+        "expedientes": filas_con_observaciones(list(pagina)),
+        "hay_kardex": contadores["TOTAL"],
+        "chips": [
+            (clave, etiqueta, contadores[clave or "TOTAL"])
+            for clave, etiqueta in _FILTROS_ESTADO.items()
+        ],
+        "estado": estado,
+        "antiguos_primero": antiguos_primero,
+        "filtros": filtros,
+    }
 
 
 @login_required

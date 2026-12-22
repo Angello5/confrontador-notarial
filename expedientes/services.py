@@ -28,6 +28,7 @@ from django.db.models import (
     OuterRef,
     Q,
     Subquery,
+    Value,
     When,
 )
 from django.db.models.functions import Coalesce, Now, TruncMonth, TruncWeek
@@ -757,28 +758,37 @@ def eliminar_documento(documento, confirmado=False):
     borrar_originales(expediente_id, documento_id)
 
 
+def _con_resumen(expedientes):
+    """Anota el estado derivado y los contadores que puede mostrar la UI."""
+
+    def en(estado):
+        return Count("documentos", filter=Q(documentos__estado=estado))
+
+    return expedientes.annotate(
+        total=Count("documentos"),
+        pendientes=en(Documento.PENDIENTE),
+        procesando=en(Documento.PROCESANDO),
+        listos=en(Documento.LISTO),
+        errores=en(Documento.ERROR),
+        estado=Case(
+            When(total=0, then=Value("VACIO")),
+            When(errores__gt=0, then=Value(Documento.ERROR)),
+            When(
+                Q(pendientes__gt=0) | Q(procesando__gt=0),
+                then=Value(Documento.PROCESANDO),
+            ),
+            default=Value(Documento.LISTO),
+        ),
+    )
+
+
 def resumen_expediente(expediente):
     """Devuelve el estado derivado y contadores que puede mostrar la UI."""
-    estados = list(expediente.documentos.values_list("estado", flat=True))
-    contadores = {
-        "total": len(estados),
-        "pendientes": estados.count(Documento.PENDIENTE),
-        "procesando": estados.count(Documento.PROCESANDO),
-        "listos": estados.count(Documento.LISTO),
-        "errores": estados.count(Documento.ERROR),
-    }
-    if not estados:
-        estado = "VACIO"
-    elif Documento.ERROR in estados:
-        estado = Documento.ERROR
-    elif any(
-        estado_documento in estados
-        for estado_documento in (Documento.PENDIENTE, Documento.PROCESANDO)
-    ):
-        estado = Documento.PROCESANDO
-    else:
-        estado = Documento.LISTO
-    return {"estado": estado, **contadores}
+    return (
+        _con_resumen(Expediente.objects.filter(pk=expediente.pk))
+        .values("estado", "total", "pendientes", "procesando", "listos", "errores")
+        .get()
+    )
 
 
 def resumen_documento(documento):
@@ -1525,21 +1535,38 @@ def expedientes_con_resumen(usuario, archivados=False, tipo=None):
     """Expedientes visibles, del actualizado más reciente al más antiguo, con su resumen.
 
     F59: `actualizado` es la hora del último documento procesado, o la del kardex si
-    aún no hay ninguno; `observaciones`, el total de su confrontación vigente.
+    aún no hay ninguno. F85: es una consulta sin ejecutar; quien la usa la filtra, la
+    cuenta y trae solo las filas que muestra.
     """
-    expedientes = (
-        expedientes_visibles(usuario, archivados)
-        .annotate(
-            actualizado=Coalesce(Max("documentos__procesado_el"), "actualizado_el")
-        )
-        .order_by("-actualizado", "-pk")
+    expedientes = _con_resumen(expedientes_visibles(usuario, archivados)).annotate(
+        actualizado=Coalesce(Max("documentos__procesado_el"), "actualizado_el")
     )
     if tipo:
         expedientes = expedientes.filter(tipo=tipo)
-    expedientes = list(expedientes)
+    return expedientes.order_by("-actualizado", "-pk")
+
+
+def contar_por_estado(expedientes):
+    """F85: cuántos kardex hay en cada estado y en TOTAL, en una sola consulta."""
+    estados = (Documento.LISTO, Documento.PROCESANDO, Documento.ERROR, "VACIO")
+    return expedientes.aggregate(
+        TOTAL=Count("pk"),
+        **{estado: Count("pk", filter=Q(estado=estado)) for estado in estados},
+    )
+
+
+def filas_con_observaciones(expedientes):
+    """F59: (kardex, resumen) de cada fila, con el total de su confrontación vigente."""
     observaciones = observaciones_vigentes(expedientes)
     return [
-        (e, {**resumen_expediente(e), "observaciones": observaciones.get(e.pk)})
+        (
+            e,
+            {
+                "estado": e.estado,
+                "total": e.total,
+                "observaciones": observaciones.get(e.pk),
+            },
+        )
         for e in expedientes
     ]
 

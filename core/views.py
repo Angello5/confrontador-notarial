@@ -6,6 +6,7 @@ from django.views.decorators.http import require_GET, require_safe
 
 from expedientes.services import (
     avisos_documentos_ilegibles,
+    contar_por_estado,
     datos_inicio_administrador,
     expedientes_con_resumen,
 )
@@ -33,16 +34,15 @@ def home(request):
         datos = datos_inicio_administrador(request.user)
         contexto.update(datos_inicio=datos, cifras=datos["cifras"])
     else:
-        # ponytail: un resumen por expediente visible; agregar en SQL si crecen a miles.
-        filas = expedientes_con_resumen(request.user)
-        estados = [resumen["estado"] for _, resumen in filas]
+        kardex = expedientes_con_resumen(request.user)
+        contadores = contar_por_estado(kardex)
         contexto["metricas"] = {
-            "total": len(filas),
-            "procesando": estados.count("PROCESANDO"),
-            "listos": estados.count("LISTO"),
-            "errores": estados.count("ERROR"),
+            "total": contadores["TOTAL"],
+            "procesando": contadores["PROCESANDO"],
+            "listos": contadores["LISTO"],
+            "errores": contadores["ERROR"],
         }
-        contexto["ultimos"] = filas[:5]
+        contexto["ultimos"] = [(e, {"estado": e.estado}) for e in kardex[:5]]
     return render(request, "core/home.html", contexto)
 
 
