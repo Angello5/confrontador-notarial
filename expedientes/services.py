@@ -887,15 +887,14 @@ def _paginas_legibles(paginas):
     ]
 
 
-def _resumen_extraccion(fuentes_documentos, catalogo):
+def _resumen_extraccion(fuentes_documentos, aportes, catalogo):
+    """``aportes``: el catálogo de cada documento por separado, en su mismo orden."""
     documentos = []
-    for documento in fuentes_documentos:
-        texto = documento.texto_extraido.texto
-        aporte_catalogo = verificar.catalogo({documento.nombre_original: texto})
+    for documento, aporte_catalogo in zip(fuentes_documentos, aportes):
         aporte = _catalogo_legible(aporte_catalogo)
         fila = {
             "nombre": documento.nombre_original,
-            "caracteres": len(texto),
+            "caracteres": len(documento.texto_extraido.texto),
             "catalogo": aporte,
             "aporta": any(aporte.values())
             or bool(
@@ -1273,10 +1272,20 @@ def confrontar_borrador(
     # expediente o si el OCR no leyo los datos de las fuentes.
     inicio_campos = perf_counter()
     catalogo = verificar.catalogo(fuentes)
-    extraccion = _resumen_extraccion(fuentes_documentos, catalogo)
+    aportes = [
+        verificar.catalogo({documento.nombre_original: documento.texto_extraido.texto})
+        for documento in fuentes_documentos
+    ]
+    extraccion = _resumen_extraccion(fuentes_documentos, aportes, catalogo)
     campos_segundos = round(perf_counter() - inicio_campos, 4)
     inicio_comparacion = perf_counter()
-    aviso = verificar.diagnostico(fuentes, texto_borrador)
+    aviso = verificar.diagnostico(
+        {
+            documento.nombre_original: aporte
+            for documento, aporte in zip(fuentes_documentos, aportes)
+        },
+        texto_borrador,
+    )
     if aviso:
         if metricas is not None:
             metricas.update(
