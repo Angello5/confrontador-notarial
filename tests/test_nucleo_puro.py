@@ -1,7 +1,10 @@
 """Pruebas ficticias de fronteras y dependencias del núcleo."""
 
 import ast
+from collections import Counter
 from pathlib import Path
+
+import pytest
 
 NUCLEO = Path(__file__).resolve().parents[1] / "nucleo"
 IMPORTS_PERMITIDOS = {
@@ -279,3 +282,88 @@ def test_revisar_parrafos_solo_calcula_la_puntuacion_de_los_que_fallan(monkeypat
 
     assert buscados == [verificar.norm(_PARRAFO_C)]
     assert len(salida) == 1 and salida[0].startswith("[PARRAFO] falta o alterado (")
+
+
+_NO_CORRESPONDE = (
+    "El borrador no corresponde a estas fuentes: no comparte ningun dato "
+    "identificatorio y trae 2 DNI distintos. Parece otro expediente o una "
+    "plantilla."
+)
+_NO_REPITE = (
+    "El borrador no repite los nombres ni los DNI de las fuentes. Si es un anexo "
+    "o un cronograma es normal; si deberia ser la escritura, revisa los archivos."
+)
+
+
+def _casos_de_diagnostico():
+    """(fuentes, borrador, aviso) con la salida de cuando cada fuente volvía a
+    leer el borrador entero; no debe cambiar."""
+    from tests.test_personas import _F16_LEGAJO, _LEGAJO, _LEGAJO_BORRADOR
+
+    cuatro_dni = {
+        "ficha-ficticia.txt": "DNI 90000011 DNI 90000012 DNI 90000013 DNI 90000014",
+        "otra-ficticia.txt": "DNI 90000015",
+    }
+    sin_identidades = {"anexo-ficticio.txt": "TEXTO FICTICIO SIN CAMPOS"}
+    return [
+        (_LEGAJO, _LEGAJO_BORRADOR, None),
+        (_LEGAJO, "SIN DATOS DNI 90000098 DNI 90000099", _NO_CORRESPONDE),
+        (_LEGAJO, "SIN DATOS DNI 90000098", _NO_REPITE),
+        (_LEGAJO, "", _NO_REPITE),
+        # Manda la mejor fuente (la declaración), no el promedio.
+        (_F16_LEGAJO, "HUGO BERNAL TIRSO", None),
+        # Los DNI ajenos se cuentan contra la mejor fuente: aquí es uno, no dos.
+        (cuatro_dni, "DNI 90000011 DNI 90000098", _NO_REPITE),
+        (sin_identidades, _LEGAJO_BORRADOR, _NO_REPITE),
+        ({}, _LEGAJO_BORRADOR, _NO_REPITE),
+    ]
+
+
+def test_diagnostico_paridad_con_la_salida_de_leer_el_borrador_por_fuente():
+    from nucleo.verificar import diagnostico
+
+    for fuentes, borrador, aviso in _casos_de_diagnostico():
+        assert diagnostico(fuentes, borrador) == aviso
+
+
+@pytest.mark.parametrize("funcion", ["norm", "nombres"])
+def test_diagnostico_lee_el_borrador_una_vez_aunque_haya_muchas_fuentes(
+    monkeypatch, funcion
+):
+    from nucleo import verificar
+    from tests.test_personas import _LEGAJO_BORRADOR, _LEGAJO_MINUTA
+
+    del_borrador = {
+        _LEGAJO_BORRADOR,
+        verificar.norm(_LEGAJO_BORRADOR),
+        *_LEGAJO_BORRADOR.splitlines(),
+    }
+    leidos = []
+    original = getattr(verificar, funcion)
+
+    def espia(texto):
+        leidos.append(texto)
+        return original(texto)
+
+    monkeypatch.setattr(verificar, funcion, espia)
+    fuentes = {f"minuta-ficticia-{n}.txt": _LEGAJO_MINUTA for n in range(5)}
+
+    assert verificar.diagnostico(fuentes, _LEGAJO_BORRADOR) is None
+
+    veces = Counter(texto for texto in leidos if texto in del_borrador)
+    assert set(veces.values()) == {1}
+
+
+def test_diagnostico_con_los_catalogos_hechos_no_los_vuelve_a_construir(monkeypatch):
+    from nucleo import verificar
+
+    casos = [
+        ({n: verificar.catalogo({n: t}) for n, t in fuentes.items()}, borrador, aviso)
+        for fuentes, borrador, aviso in _casos_de_diagnostico()
+    ]
+    monkeypatch.setattr(
+        verificar, "catalogo", lambda _: pytest.fail("ese catálogo ya estaba hecho")
+    )
+
+    for catalogos, borrador, aviso in casos:
+        assert verificar.diagnostico(catalogos, borrador) == aviso

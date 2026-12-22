@@ -1836,38 +1836,50 @@ def correspondencia(cat: dict[str, set[str]], destino: str) -> tuple[float, int]
     ademas trae los suyos propios; comparar campo por campo devuelve cientos de
     filas inutiles. En cambio un anexo legitimo tampoco comparte identidades pero
     no trae DNI ajenos, y ahi no hay que alarmar."""
+    return _cotejar_identidades(cat, *_identidades_del_destino(destino))
+
+
+def _identidades_del_destino(destino: str) -> tuple[str, list[str], set[str]]:
+    """(texto normalizado, posibles nombres, DNI) del destino. No dependen de la
+    fuente: ``diagnostico`` los lee una vez para todas."""
     d = norm(destino)
+    candidatos = nombres(d) + [
+        norm(linea).rstrip(",.") for linea in destino.splitlines()
+    ]
+    return d, candidatos, set(RE_DNI_DOC.findall(d))
+
+
+def _cotejar_identidades(cat, d: str, candidatos, dnis) -> tuple[float, int]:
     aciertos = total = 0
     for v in cat["DNI"]:
         total += 1
         aciertos += v in d
-    candidatos = nombres(d) + [
-        norm(linea).rstrip(",.") for linea in destino.splitlines()
-    ]
     for v in cat["NOMBRE"]:
         total += 1
         m = process.extractOne(v, candidatos, scorer=fuzz.ratio) if candidatos else None
         aciertos += bool(m and m[1] >= 80)
-    ajenos = set(RE_DNI_DOC.findall(d)) - cat["DNI"]
-    return (aciertos / total if total else 1.0), len(ajenos)
+    return (aciertos / total if total else 1.0), len(dnis - cat["DNI"])
 
 
-def diagnostico(fuentes: dict[str, str], destino: str) -> str | None:
+def diagnostico(fuentes: Mapping[str, str | Catalogo], destino: str) -> str | None:
     """Aviso de bloqueo cuando no tiene sentido comparar campo por campo.
 
     Se mide archivo por archivo y se toma el mejor, no el catalogo mezclado: un
     expediente trae fuentes que no llevan identidades (un anexo, una plantilla) y
     promediarlas hunde la cobertura de la minuta, que es la que manda. Se ignoran
-    las fuentes sin nombres ni DNI porque no pueden opinar."""
+    las fuentes sin nombres ni DNI porque no pueden opinar.
+
+    Cada fuente es su texto o su catalogo, si quien llama ya lo construyo."""
+    identidades = _identidades_del_destino(destino)
     mejor, ajenos_mejor = (
         -1.0,
         0,
     )  # -1 y no 0: con cobertura 0 hay que registrar los DNI ajenos
-    for nombre, texto in fuentes.items():
-        cat = catalogo({nombre: texto})
+    for nombre, fuente in fuentes.items():
+        cat = catalogo({nombre: fuente}) if isinstance(fuente, str) else fuente
         if not (cat["NOMBRE"] or cat["DNI"]):
             continue  # no lleva identidades: no aporta al juicio
-        cob, ajenos = correspondencia(cat, destino)
+        cob, ajenos = _cotejar_identidades(cat, *identidades)
         if cob > mejor:
             mejor, ajenos_mejor = cob, ajenos
     if mejor >= 0.34:

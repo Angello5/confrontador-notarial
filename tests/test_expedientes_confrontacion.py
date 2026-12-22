@@ -1200,6 +1200,38 @@ def test_advertencia_de_correspondencia_tambien_muestra_la_extraccion(
     assert len(resultado["extraccion"]["documentos"]) == 2
 
 
+def test_confrontar_construye_una_vez_el_catalogo_de_cada_fuente(
+    expediente_confrontacion, crear_documento_listo, monkeypatch
+):
+    """El resumen de la extracción y el diagnóstico usan el mismo catálogo."""
+    from expedientes.models import Documento
+    from expedientes.services import confrontar_borrador
+    from nucleo import verificar
+
+    for rol, nombre in (
+        (Documento.CLIENTE, "recaudo-ficticio.txt"),
+        (Documento.MINUTA, "minuta-ficticia.txt"),
+        (Documento.BORRADOR, "borrador-ficticio.txt"),
+    ):
+        borrador = crear_documento_listo(
+            expediente_confrontacion, rol, nombre, _F24_PERSONA
+        )
+    construidos = []
+    original = verificar.catalogo
+
+    def espia(fuentes):
+        construidos.append(list(fuentes))
+        return original(fuentes)
+
+    monkeypatch.setattr(verificar, "catalogo", espia)
+
+    resultado = confrontar_borrador(expediente_confrontacion, borrador)
+
+    assert resultado["estado"] == "RESULTADO"
+    assert construidos.count(["recaudo-ficticio.txt"]) == 1
+    assert construidos.count(["minuta-ficticia.txt"]) == 1
+
+
 def test_resumen_extraccion_separa_personas_con_ficha_y_menciones():
     from types import SimpleNamespace
 
@@ -1225,7 +1257,8 @@ def test_resumen_extraccion_separa_personas_con_ficha_y_menciones():
     ]
     cat = catalogo({f"/srv/privado/{nombre}": t for nombre, t in textos.items()})
 
-    resumen = _resumen_extraccion(documentos, cat)
+    aportes = [catalogo({nombre: t}) for nombre, t in textos.items()]
+    resumen = _resumen_extraccion(documentos, aportes, cat)
 
     (ancla,) = resumen["personas"]
     assert ancla["nombre"] == "ALBA LUMARIA ZAFIRO"
