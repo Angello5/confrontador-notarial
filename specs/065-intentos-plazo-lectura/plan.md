@@ -42,10 +42,10 @@ Un contador en `Documento` se incrementa justo antes de leer. `recuperar_documen
 - **El worker termina, no solo la lectura.** Python no puede cancelar una llamada nativa colgada. Ya hay quien lo relanza.
 - **`os.kill(os.getpid(), SIGTERM)`.** En Windows equivale a `TerminateProcess`: termina sin ejecutar el cierre de las bibliotecas nativas, que podría esperar al hilo colgado.
 - **El principal cierra antes sus procesos de lectura.** Con varios procesos (F76), PyMuPDF dibuja dentro de ellos; uno colgado ahí no puede cerrarse solo.
-- **`faulthandler` para el proceso detenido entero (FR-007).** Su temporizador es un hilo de C que no necesita al intérprete. El hilo que vigila lo renueva en cada vuelta: si deja de renovarlo 10 minutos, el proceso termina. La llamada nativa más larga medida duró 1 segundo.
-- **El plazo cuenta esperas de 10 segundos, no la hora.** Si el equipo se suspende, ese rato no cuenta.
+- **`faulthandler` para el proceso detenido entero (FR-007).** Su temporizador es un hilo de C que no necesita al intérprete. El hilo que vigila lo renueva en cada vuelta: si deja de renovarlo 10 minutos, el proceso termina. Las llamadas nativas más largas medidas: 1 segundo al dibujar una página normal y 38 al leer una hoja ficticia con un millón de letras.
+- **El plazo mide el tiempo real, en tramos de 10 segundos que cuentan como mucho 10 minutos.** Un tramo se alarga mientras una llamada nativa retiene el proceso, y ese tiempo tiene que contar. El máximo por tramo evita que suspender el equipo agote el plazo de golpe.
 
-## Comprobado en Windows antes de escribir el código
+## Comprobado en Windows
 
 | Experimento | Resultado |
 |---|---|
@@ -53,6 +53,9 @@ Un contador en `Documento` se incrementa justo antes de leer. `recuperar_documen
 | Una llamada nativa que no suelta el intérprete | El hilo del latido se detiene y `faulthandler` termina el proceso igual |
 | Una espera colgada en un proceso de lectura | Cerrar los procesos y terminar funciona; no queda ninguno |
 | `get_pixmap` de 1,05 s con un latido cada 20 ms | El latido se detiene 0,61 s: PyMuPDF no suelta el intérprete |
+| `page.get_text()` de una hoja ficticia con texto repetido | Detiene a los demás hilos durante toda la llamada: 6 s con medio millón de letras y 38 s con un millón (archivo de 2,7 KB) |
+| Un plazo de 2 s con llamadas nativas seguidas de 0,5 s que no sueltan el intérprete | Contando esperas venció a los 10,8 s; midiendo el tiempo, a los 2,0 s |
+| Un documento con muchas llamadas nativas seguidas, con workers reales y los tiempos a escala | Con llamadas equivalentes a 1, 7 y 37 s, el plazo lo deja en `ERROR` al primer intento. Con llamadas de unos 7 minutos, lo cierra el temporizador (FR-007) y gasta los 3 intentos |
 | Borrar un PDF que la lectura tiene abierto | Windows lo rechaza (error 32): lo borra `limpiar_temporales` |
 
 ## Alternativas descartadas

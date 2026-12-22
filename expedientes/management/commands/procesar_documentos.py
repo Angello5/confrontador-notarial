@@ -2,9 +2,8 @@ import faulthandler
 import logging
 import sys
 from contextlib import contextmanager, suppress
-from math import ceil
 from threading import Event, Thread
-from time import sleep
+from time import monotonic, sleep
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -26,8 +25,9 @@ from expedientes.services import (
 
 logger = logging.getLogger(__name__)
 
-# F84: segundos que una sola llamada nativa puede detener el proceso entero. La
-# más larga medida, dibujar una página con PyMuPDF, duró 1 s.
+# F84: segundos que una sola llamada nativa puede detener el proceso entero.
+# Medido con PyMuPDF: 1 s al dibujar una página normal y 38 s al leer una hoja
+# ficticia con un millón de letras.
 SIN_AVANCE = 10 * 60
 
 
@@ -115,16 +115,21 @@ class Command(BaseCommand):
             faulthandler.cancel_dump_traceback_later()
 
     def vigilar(self, pk, fin):
-        # Se cuentan esperas y no horas: si el equipo se suspende, no corre.
-        for _ in range(ceil(settings.EXPEDIENTES_PLAZO_LECTURA / latido.INTERVALO)):
+        resta = settings.EXPEDIENTES_PLAZO_LECTURA
+        while resta > 0:
             # Una llamada nativa puede detener también este hilo. Este
             # temporizador no necesita al intérprete: si nadie lo renueva,
-            # termina el proceso.
-            faulthandler.dump_traceback_later(
-                SIN_AVANCE, exit=True, file=sys.__stderr__
-            )
+            # termina el proceso. Si falta memoria para renovarlo, el plazo sigue.
+            with suppress(RuntimeError, MemoryError):
+                faulthandler.dump_traceback_later(
+                    SIN_AVANCE, exit=True, file=sys.__stderr__
+                )
+            antes = monotonic()
             if fin.wait(latido.INTERVALO):
                 return
+            # La espera dura más si una llamada nativa retiene el proceso, y ese
+            # tiempo cuenta. Si el equipo se suspende, cuenta como mucho SIN_AVANCE.
+            resta -= min(monotonic() - antes, SIN_AVANCE)
         logger.error("Documento id=%s: la lectura pasó el plazo; fin del worker.", pk)
         try:
             dejar_en_error(Documento.objects.filter(pk=pk, estado=Documento.PROCESANDO))

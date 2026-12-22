@@ -28,10 +28,11 @@ La usuaria deja de ver «procesando» un documento que no se puede leer: pasa a 
 
 ### Casos límite
 
-- **La lectura detiene el proceso entero.** PyMuPDF no deja correr ningún otro hilo mientras dibuja una página. Si se cuelga ahí, el latido se detiene solo y el respaldo toma la cola al minuto (F81), pero el worker tampoco puede marcar el documento. Termina a los 10 minutos y el documento sigue el camino de US1.
+- **La lectura detiene el proceso entero.** PyMuPDF no deja correr ningún otro hilo mientras dibuja o lee una página. Si se cuelga ahí, el latido se detiene solo y el respaldo toma la cola al minuto (F81), pero el worker tampoco puede marcar el documento. Termina a los 10 minutos y el documento sigue el camino de US1.
 - **La base no responde al vencer el plazo.** El worker termina igual. El documento queda en `PROCESANDO` y se recupera como un intento más.
 - **Cierre limpio (Ctrl+C).** El documento vuelve a la cola, como en F81. La lectura empezada queda contada, pero el máximo solo se mira al recuperar un documento abandonado: un cierre limpio nunca lo pasa a `ERROR`.
-- **El equipo se suspende a mitad de una lectura.** Ese rato no cuenta para el plazo.
+- **El equipo se suspende a mitad de una lectura.** Ese rato cuenta como mucho 10 minutos, para que no agote el plazo de golpe.
+- **Un documento con muchas páginas pesadas.** El tiempo que cada llamada nativa retiene el proceso cuenta para el plazo. Marcar el documento puede tardar algo más si la lectura sigue reteniendo el proceso; a los 10 minutos el worker termina igual (FR-007).
 - **Alguien termina el worker desde fuera mientras un proceso de lectura está colgado dentro de PyMuPDF.** Ese proceso no puede cerrarse solo y hay que terminarlo a mano. Si se espera al plazo, lo cierra el worker (FR-006).
 
 ## Requirements
@@ -72,7 +73,7 @@ F83 propone aceptar PDF de hasta 300 páginas. En la PC tardarían unos 22 minut
 - **SC-001**: Un documento que tumba al worker en cada lectura queda en `ERROR` después de 3 lecturas, sin intervención.
 - **SC-002**: Tras una lectura colgada, el resto de la cola se procesa sin intervención, como mucho un minuto después de vencer el plazo.
 - **SC-003**: Los documentos que se leen dentro del plazo dan el mismo texto y el mismo estado: las pruebas anteriores pasan sin cambios.
-- **SC-004**: Después de que el worker muere no queda ningún proceso de lectura.
+- **SC-004**: Después de que el worker muere no queda ningún proceso de lectura, salvo el caso límite de quien lo termina desde fuera.
 
 ## Requisitos de seguridad
 
@@ -93,5 +94,6 @@ Sin pantallas ni textos nuevos. El documento pasa de «Procesando» a «No se pu
 ## Fuera de alcance
 
 - Un plazo para la confrontación, las vistas en PDF y la capa de sentido.
+- **LibreOffice colgado en Windows.** Su límite propio (2 minutos al leer, 10 al dibujar una vista) termina `soffice.exe`, pero no `soffice.bin`, que hace el trabajo, y la espera sigue. Si pasa al leer, lo corta el plazo de F84, aunque `soffice.bin` queda vivo con la copia temporal abierta. Si pasa al dibujar una vista, la cola se detiene. Es anterior a F84, está comprobado con un sustituto de LibreOffice y se corrige en otra tarea.
 - Decir en pantalla por qué falló un documento.
 - Leer siempre en un proceso aparte (ver [plan.md](plan.md), alternativas).

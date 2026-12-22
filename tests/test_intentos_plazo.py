@@ -1,5 +1,6 @@
 """F84: intentos y plazo de lectura del worker. Solo datos ficticios."""
 
+import ctypes
 import subprocess
 import sys
 from contextlib import contextmanager, suppress
@@ -7,6 +8,7 @@ from datetime import timedelta
 from io import StringIO
 from pathlib import Path
 from threading import Event
+from time import monotonic
 
 import pytest
 from django.core.management import call_command
@@ -273,6 +275,72 @@ def test_el_plazo_deja_de_correr_al_terminar_la_lectura(
         call_command("procesar_documentos", stdout=StringIO())
 
     assert not terminado.wait(0.5)
+
+
+def _llamada_nativa(milisegundos):
+    """`PyDLL` no suelta el intérprete durante la llamada, igual que PyMuPDF:
+    ningún hilo de Python puede avanzar."""
+    if sys.platform == "win32":
+        ctypes.PyDLL("kernel32").Sleep(milisegundos)
+    else:
+        ctypes.PyDLL(None).usleep(milisegundos * 1000)
+
+
+@pytest.fixture
+def vencido(monkeypatch):
+    """Se activa al vencer el plazo, sin tocar la base ni terminar el proceso."""
+    aviso = Event()
+    monkeypatch.setattr(procesar_documentos, "dejar_en_error", lambda _: aviso.set())
+    monkeypatch.setattr(extraccion, "terminar", lambda: None)
+    monkeypatch.setattr(procesar_documentos.Command, "rol", "", raising=False)
+    monkeypatch.setattr(latido, "INTERVALO", 0.01)
+    return aviso
+
+
+def test_el_plazo_incluye_lo_que_duran_las_llamadas_nativas(vencido, settings):
+    """Muchas páginas pesadas: cada llamada alarga la espera del hilo que vigila."""
+    settings.EXPEDIENTES_PLAZO_LECTURA = 0.2
+    paginas = 0
+
+    with procesar_documentos.Command().plazo(1):
+        while not vencido.is_set() and paginas < 20:
+            _llamada_nativa(100)
+            paginas += 1
+
+    # En 0,2 s caben 2 páginas de 0,1 s. Contando esperas de 0,01 s serían 20.
+    assert paginas < 10
+
+
+def test_suspender_el_equipo_no_agota_el_plazo(vencido, monkeypatch):
+    suspendido = Event()
+
+    def reloj():
+        """A mitad de la lectura avanza diez horas de golpe."""
+        return monotonic() + (36_000 if suspendido.is_set() else 0)
+
+    monkeypatch.setattr(procesar_documentos, "monotonic", reloj)
+
+    with procesar_documentos.Command().plazo(1):
+        assert not vencido.wait(0.1)
+        suspendido.set()
+        assert not vencido.wait(0.3)
+
+
+def test_el_plazo_sigue_aunque_no_se_pueda_renovar_el_temporizador(
+    vencido, monkeypatch, settings
+):
+    """Sin memoria para otro hilo, `faulthandler` lanza `RuntimeError`."""
+
+    def sin_memoria(*_args, **_opciones):
+        raise RuntimeError("unable to start watchdog thread")
+
+    monkeypatch.setattr(
+        procesar_documentos.faulthandler, "dump_traceback_later", sin_memoria
+    )
+    settings.EXPEDIENTES_PLAZO_LECTURA = 0.05
+
+    with procesar_documentos.Command().plazo(1):
+        assert vencido.wait(5)
 
 
 def test_una_llamada_nativa_que_detiene_todo_el_proceso_lo_termina():

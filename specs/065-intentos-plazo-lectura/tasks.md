@@ -16,7 +16,7 @@ Las pruebas van en `tests/test_intentos_plazo.py` y se escriben antes que el có
 
 ## US2 · Una lectura colgada no detiene la cola
 
-- [x] T005 [US2] Pruebas: al vencer el plazo el documento queda en `ERROR`, el principal borra su latido y el worker termina, también sin rol y aunque la base no responda; una lectura dentro del plazo no termina nada, ni durante ni después (FR-005, FR-006).
+- [x] T005 [US2] Pruebas: al vencer el plazo el documento queda en `ERROR`, el principal borra su latido y el worker termina, también sin rol y aunque la base no responda; una lectura dentro del plazo no termina nada, ni durante ni después; cuenta el tiempo de las llamadas nativas y no una suspensión del equipo (FR-005, FR-006).
 - [x] T006 [US2] Prueba en un proceso aparte: una llamada nativa que no suelta el intérprete termina el worker (FR-007).
 - [x] T007 [US2] Pruebas en un proceso aparte: al terminar el worker cierra un proceso de lectura colgado, y si muere de golpe el proceso de lectura también termina (FR-006, FR-008).
 - [x] T010 [US2] `adaptadores/extraccion.py`: `terminar` y el arranque de los procesos de lectura.
