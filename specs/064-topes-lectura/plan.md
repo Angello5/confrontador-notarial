@@ -7,7 +7,7 @@
 Todo el cambio está en `adaptadores/extraccion.py`. Cada tope se comprueba antes de gastar la memoria que limita y lanza `TopeSuperado`. `_procesar_fila` ya convierte cualquier excepción de la lectura en `ERROR` con el mensaje genérico, así que `expedientes/` no cambia.
 
 - **PDF (`_pdf_informe`)**: compara `page_count` con el tope al abrir el documento. Con la lista de hojas que irán al OCR, calcula los píxeles de cada una a `DPI` y rechaza el documento antes de leer la primera, en serie o en paralelo (F76).
-- **ZIP (`_zip_seguro`)**: descomprime las partes por bloques de 1 MB, sin guardarlos, y corta al pasar el tope. `_leer_informes` lo llama antes de elegir el lector: para `.docx`, `.xlsx`, `.odt` y lo que empiece por la firma de un ZIP. En un `.docx`, solo las partes `.xml`.
+- **ZIP (`_zip_seguro`)**: descomprime las partes por bloques de 1 MB, sin guardarlos, y corta al pasar el tope. Cada lector lo llama antes de abrir el archivo: `_docx`, solo para las partes `.xml`; `_xlsx`, para todas; y `_legacy`, si lo que recibe LibreOffice es un ZIP.
 - **Configuración**: los cuatro topes se leen al cargar el módulo con `_entero`, la función que ya valida `OCR_PROCESOS`.
 
 ## Technical Context

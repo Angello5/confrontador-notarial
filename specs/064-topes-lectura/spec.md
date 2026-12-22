@@ -28,7 +28,7 @@ El PR #172 (módulo Agente) ya trae esos topes, pero no puede integrarse pronto:
 
 - **FR-001**: Un PDF con más páginas que el tope no se lee. Se comprueba antes de leer la primera.
 - **FR-002**: Un PDF con una hoja que haya que dibujar para el OCR y que, a los 200 ppp de lectura, pase del tope de píxeles no se lee. Se comprueba antes de pasar ninguna hoja por el OCR. Una hoja grande con texto digital se lee como siempre, porque no se dibuja.
-- **FR-003**: Un `.docx`, un `.xlsx`, un `.odt` o cualquier archivo que empiece como un ZIP no se lee si al descomprimirse pasa del tope de tamaño o del tope de razón (tamaño descomprimido entre tamaño comprimido). Se cuentan los bytes que salen, no los que el archivo declara, y una parte repetida cuenta cada vez que se lee. En un `.docx` cuentan solo las partes XML, que son las que la lectura abre. Tampoco se lee un ZIP con una compresión que no sea *deflate*, la única que usan los formatos de oficina.
+- **FR-003**: Un `.docx`, un `.xlsx` o lo que LibreOffice abriría como un ZIP (un `.odt`, un `.wordml` o un `.doc` renombrado) no se lee si al descomprimirse pasa del tope de tamaño o del tope de razón (tamaño descomprimido entre tamaño comprimido). Se cuentan los bytes que salen, no los que el archivo declara, y una parte repetida cuenta cada vez que se lee. En un `.docx` cuentan solo las partes XML, que son las que la lectura abre. Tampoco se lee un ZIP con una compresión que no sea *deflate*, la única que usan los formatos de oficina.
 - **FR-004**: El documento que pasa un tope queda en `ERROR` con el mensaje «No se pudo procesar el archivo.», su temporal se borra, no se guarda ningún texto y el worker sigue con el siguiente.
 - **FR-005**: El registro del worker anota el tipo `TopeSuperado`, para distinguirlo de un archivo dañado. No anota el nombre ni el contenido.
 - **FR-006**: Por debajo de los topes no cambia nada: ni el texto, ni los avisos de calidad, ni la versión del extractor. Lo ya leído no se vuelve a leer.
@@ -40,7 +40,7 @@ Los cuatro valores vienen del PR #172, que no traía mediciones. Se midieron el 
 
 | Tope | Valor | Variable | Máximo en la muestra | Qué cuesta el peor documento admitido |
 |---|---|---|---|---|
-| Páginas de un PDF | 300 | `EXTRACCION_MAX_PAGINAS` | 27 | Unos 22 minutos de OCR al ritmo medido en F76 (13,9 páginas por minuto) |
+| Páginas de un PDF | 300 | `EXTRACCION_MAX_PAGINAS` | 27 | Unos 22 minutos de OCR en la PC (13,9 páginas por minuto, F76) y unos 108 en el servidor, cinco veces más lento (F81) |
 | Píxeles de una hoja dibujada a 200 ppp | 50 millones | `EXTRACCION_MAX_PIXELES` | 3,9 millones (todas A4) | Unos 760 MB por cada hoja que se lee a la vez (15 MB por millón de píxeles) |
 | Tamaño descomprimido | 200 MB | `EXTRACCION_MAX_DESCOMPRIMIDO` (en bytes) | 1,3 MB de XML; 3,6 MB con imágenes | Unos 600 MB (3 veces el XML, en `.docx` y en `.xlsx`) |
 | Razón de compresión | 100 | `EXTRACCION_MAX_RAZON` | 18 en el XML de los `.docx` | El gasto lo limita el tamaño |
@@ -49,7 +49,7 @@ La muestra no trae ningún `.xlsx` ni `.odt`: para ellos el respaldo son libros 
 
 Por aclarar con la notaría:
 
-- **[NEEDS CLARIFICATION]** Páginas: ¿cuál es el documento más largo que se sube? El más largo de la muestra tiene 27 páginas; nada respalda que el corte deba estar en 300.
+- **[NEEDS CLARIFICATION]** Páginas: ¿cuál es el documento más largo que se sube? El más largo de la muestra tiene 27 páginas; nada respalda que el corte deba estar en 300. Conviene decidirlo junto con el plazo de lectura que propone F84 (PR #178): 60 minutos cortarían en el servidor a partir de unas 165 páginas.
 - **[NEEDS CLARIFICATION]** Píxeles: ¿se suben planos escaneados en A0? Una hoja A0 tiene 62 millones de píxeles a 200 ppp: hoy se lee y con este tope termina en error. Una A1 (31 millones) se sigue leyendo.
 
 ## Decisiones
@@ -60,7 +60,7 @@ Diferencias con el PR #172:
 - **Se cuentan los bytes que salen.** El tamaño declarado lo escribe quien crea el archivo. Un `.docx` ficticio de 65 KB que declara 1 000 bytes pasa el tope del PR #172 y sube la memoria a 141 MB, porque Python descomprime hasta 1 GB antes de recortar a lo declarado.
 - **En un `.docx` solo cuenta el XML.** Una hoja A4 casi en blanco (15 líneas o menos) pegada como imagen sin comprimir tiene una razón de 124 a 1 028. Contarla rechazaría un borrador bueno por una imagen que la lectura no abre.
 - **Solo se admite *deflate*.** Python descomprime bzip2 y LZMA de golpe, y la propia comprobación gastaría la memoria: un `.docx` ficticio de 245 bytes en bzip2 la sube 197 MB.
-- **Un `.doc` no se revisa como ZIP.** Los dos `.doc` de la muestra llevan dentro un ZIP con el tema de Word y `zipfile.is_zipfile` los da por ZIP. Decide cómo empieza el archivo.
+- **Un `.doc` de Word no se revisa como ZIP.** Los dos `.doc` de la muestra llevan dentro un ZIP con el tema de Word y `zipfile.is_zipfile` los da por ZIP. En un `.doc` decide cómo empieza el archivo. Un `.odt` y un `.wordml` se revisan también si `is_zipfile` los reconoce, porque la subida los admite así aunque lleven bytes delante.
 - **No se trae el tope de las imágenes sueltas.** La biblioteca de imágenes ya rechaza las de más de 179 millones de píxeles, y eso también termina en `ERROR`. Con 50 millones se rechazarían fotos de celular de 8192 × 6144.
 
 ## Fuera de alcance
@@ -68,7 +68,7 @@ Diferencias con el PR #172:
 Estos topes no cubren todas las formas de agotar la memoria o el tiempo. Al comprobarlos aparecieron tres que siguen abiertas, y el PR #172 tampoco las cubre:
 
 - **Imágenes dentro de un PDF.** Para saber si una hoja es un escaneo, la lectura decodifica entera cada imagen que lleva, aunque la hoja sea A4. Un PDF ficticio de 214 KB con una imagen de 225 millones de píxeles sube la memoria 210 MB, y crece con la imagen.
-- **Hojas repetidas de un `.xlsx`.** Un libro que nombra 50 veces la misma hoja da 50 veces su texto sin ocupar más al descomprimirse.
+- **Texto repetido de un `.xlsx`.** Un libro ficticio de 14 KB en el que 2 000 celdas comparten un texto de 10 000 letras da 19 MB de texto, y nombrar 50 veces la misma hoja da 50 veces el suyo. Lo descomprimido no crece, así que el tope no lo ve.
 - **Una hoja de PDF con una capa de texto desmedida.** Gasta tiempo más que memoria: medio millón de letras en un archivo ficticio de 2 KB tardan 20 segundos, y con el doble de letras el tiempo se multiplica por cuatro. La acotaría un plazo por documento.
 
 Además:

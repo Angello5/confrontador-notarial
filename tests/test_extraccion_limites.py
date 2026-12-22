@@ -54,7 +54,14 @@ def _leyo_una_hoja(*_):
 @pytest.fixture
 def libreoffice(monkeypatch):
     """LibreOffice no corre: lo que llegaría a él se lee como TEXTO."""
-    monkeypatch.setattr(extraccion, "_legacy", lambda _: TEXTO)
+
+    def convertir(_ruta, _formato, destino):
+        salida = destino / "salida.txt"
+        salida.write_text(TEXTO, encoding="utf-8")
+        return salida
+
+    monkeypatch.setattr(extraccion.sys, "platform", "linux")
+    monkeypatch.setattr(extraccion, "_soffice", convertir)
 
 
 # --- ZIP: .docx, .xlsx y .odt ---
@@ -70,13 +77,22 @@ def test_un_zip_inflado_no_se_lee(tmp_path, libreoffice, nombre):
         extraccion.leer(ruta)
 
 
-def test_un_odt_inflado_con_bytes_delante_no_se_lee(tmp_path, libreoffice):
+@pytest.mark.parametrize("nombre", ["a.odt", "a.wordml"])
+def test_un_zip_inflado_con_bytes_delante_no_se_lee(tmp_path, libreoffice, nombre):
     """No empieza como un ZIP, pero la subida lo admite porque lo es."""
     interior = _agregar(tmp_path / "a.zip", "content.xml", RELLENO).read_bytes()
-    ruta = tmp_path / "a.odt"
+    ruta = tmp_path / nombre
     ruta.write_bytes(b"x" + interior)
     with pytest.raises(extraccion.TopeSuperado):
         extraccion.leer(ruta)
+
+
+@pytest.mark.parametrize("nombre", ["a.odt", "a.wordml"])
+def test_lo_que_no_es_un_zip_se_lee_como_antes(tmp_path, libreoffice, nombre):
+    """LibreOffice también abre estos formatos en XML plano."""
+    ruta = tmp_path / nombre
+    ruta.write_text("<documento/>", encoding="utf-8")
+    assert extraccion.leer(ruta) == TEXTO
 
 
 def test_el_tamano_descomprimido_tiene_tope(tmp_path, monkeypatch):

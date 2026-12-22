@@ -541,9 +541,34 @@ def _pdf(p: Path) -> str:
     return SEPARADOR_PAGINA.join(_pdf_paginas(p))
 
 
+def _zip_seguro(p: Path, sufijo: str = "") -> None:
+    """Rechaza un ZIP que ocupa demasiado al abrirse (F83).
+
+    Cuenta los bytes que salen de cada parte y no los declarados, que escribe
+    quien crea el archivo: con un tamaño falso, ZipFile.read descomprime hasta
+    1 GB antes de recortar. Una parte repetida cuenta cada vez que se lee.
+    """
+    with zipfile.ZipFile(p) as z:
+        partes = [z.getinfo(n) for n in z.namelist() if n.endswith(sufijo)]
+        libre = min(MAX_DESCOMPRIMIDO, MAX_RAZON * sum(i.compress_size for i in partes))
+        for parte in partes:
+            # zipfile solo descomprime deflate por trozos; los formatos de oficina
+            # no usan otro método.
+            if parte.compress_type not in {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED}:
+                raise TopeSuperado("El archivo usa una compresión no admitida.")
+            # Se lee hasta un byte más de lo libre, sin comprobar el CRC declarado.
+            parte.file_size, parte.CRC = libre + 1, None
+            with z.open(parte) as f:
+                while bloque := f.read(1 << 20):
+                    libre -= len(bloque)
+            if libre < 0:
+                raise TopeSuperado("El archivo ocupa demasiado al descomprimirse.")
+
+
 def _xlsx(p: Path) -> str:
     import openpyxl
 
+    _zip_seguro(p)
     wb = openpyxl.load_workbook(p, data_only=True, read_only=True)
     try:
         return "\n".join(
@@ -624,8 +649,14 @@ def _soffice(
 def _legacy(p: Path) -> str:
     """Word 97-2003 y compañía, via textutil en macOS o LibreOffice en Linux. Un
     .doc no es un zip sino un contenedor OLE, asi que python-docx no puede con el."""
+    p = _ruta_legacy(p)
+    # F83: el conversor abre como ZIP lo que lo sea, también un .doc renombrado. El
+    # de Word es OLE y no se revisa, aunque lleve un ZIP dentro.
+    with open(p, "rb") as f:
+        es_zip = f.read(4) == b"PK\x03\x04"
+    if es_zip or (p.suffix.lower() in {".odt", ".wordml"} and zipfile.is_zipfile(p)):
+        _zip_seguro(p)
     if sys.platform == "darwin":
-        p = _ruta_legacy(p)
         r = subprocess.run(  # noqa: S603 argv sin shell; conversor fijo y ruta como argumento
             ["/usr/bin/textutil", "-convert", "txt", "-stdout", str(p)],
             capture_output=True,
@@ -778,6 +809,7 @@ def _docx(p: Path) -> str:
     from html import unescape
 
     lineas = []
+    _zip_seguro(p, ".xml")  # aquí solo se abre el XML
     with zipfile.ZipFile(p) as z:
         estilos, defecto = _estilos_caps(z)
         nombres = sorted(
@@ -848,39 +880,9 @@ def _leer_imagen(p: Path) -> dict:
     return ocr_informe(p)
 
 
-def _zip_seguro(p: Path, sufijo: str = "") -> None:
-    """Rechaza un ZIP que ocupa demasiado al abrirse (F83).
-
-    Cuenta los bytes que salen de cada parte y no los declarados, que escribe
-    quien crea el archivo: con un tamaño falso, ZipFile.read descomprime hasta
-    1 GB antes de recortar. Una parte repetida cuenta cada vez que se lee.
-    """
-    with zipfile.ZipFile(p) as z:
-        partes = [z.getinfo(n) for n in z.namelist() if n.endswith(sufijo)]
-        libre = min(MAX_DESCOMPRIMIDO, MAX_RAZON * sum(i.compress_size for i in partes))
-        for parte in partes:
-            # zipfile solo descomprime deflate por trozos; los formatos de oficina
-            # no usan otro método.
-            if parte.compress_type not in {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED}:
-                raise TopeSuperado("El archivo usa una compresión no admitida.")
-            # Se lee hasta un byte más de lo libre, sin comprobar el CRC declarado.
-            parte.file_size, parte.CRC = libre + 1, None
-            with z.open(parte) as f:
-                while bloque := f.read(1 << 20):
-                    libre -= len(bloque)
-            if libre < 0:
-                raise TopeSuperado("El archivo ocupa demasiado al descomprimirse.")
-
-
 def _leer_informes(p):
     s = p.suffix.lower()
     p = p.resolve(strict=True)
-    with open(p, "rb") as f:
-        firma = f.read(4)
-    # Por contenido además de por extensión: LibreOffice abre como ZIP un .doc que
-    # lo sea. Un .doc de Word es OLE y no se revisa, aunque lleve un ZIP dentro.
-    if s in {".docx", ".xlsx", ".odt"} or firma == b"PK\x03\x04":
-        _zip_seguro(p, ".xml" if s == ".docx" else "")  # _docx solo abre el XML
     if s == ".docx":
         return (_informe_nativo(_docx(p), "texto_nativo"),)
     if s in LEGACY:
