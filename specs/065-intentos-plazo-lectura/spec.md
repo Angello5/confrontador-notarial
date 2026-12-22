@@ -65,6 +65,8 @@ La usuaria deja de ver «procesando» un documento que no se puede leer: pasa a 
 
 Un plazo más corto libera antes la cola, pero corta documentos largos que sí se pueden leer. Uno más largo hace lo contrario.
 
+F83 propone aceptar PDF de hasta 300 páginas. En la PC tardarían unos 22 minutos y caben en el plazo. En el servidor tardarían unos 108 y se cortarían; para cubrirlos el plazo tendría que ser de 2 horas. La propuesta se queda en 60 minutos porque el servidor solo lee cuando la PC no está activa.
+
 ## Success Criteria
 
 - **SC-001**: Un documento que tumba al worker en cada lectura queda en `ERROR` después de 3 lecturas, sin intervención.
