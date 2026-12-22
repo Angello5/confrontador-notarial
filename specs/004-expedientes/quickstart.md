@@ -14,6 +14,8 @@ variables en cada terminal que ejecute Django.
 | `EXPEDIENTES_TEMP_DIR` | directorio temporal del sistema + `notaria-expedientes` | Directorio privado donde se guarda el archivo solo mientras se procesa. Debe ser una ruta absoluta. |
 | `EXPEDIENTES_MAX_FILE_SIZE` | `26214400` bytes (25 MB) | Tamaño máximo aceptado antes de escribir el temporal. |
 | `EXPEDIENTES_PROCESSING_TIMEOUT` | `900` segundos (15 minutos) | Tiempo tras el que un documento atascado en `PROCESANDO` vuelve a `PENDIENTE`. |
+| `EXPEDIENTES_MAX_INTENTOS` | `3` | Lecturas empezadas y no terminadas antes de pasar el documento a `ERROR` (F84). |
+| `EXPEDIENTES_PLAZO_LECTURA` | `3600` segundos (60 minutos) | Duración máxima de la lectura de un documento. Al vencer, el documento pasa a `ERROR` y el worker termina para que lo relancen (F84). |
 
 El directorio indicado por `EXPEDIENTES_TEMP_DIR` nunca puede estar bajo una
 ruta servida por el servidor web ni incluirse en los respaldos. No uses para

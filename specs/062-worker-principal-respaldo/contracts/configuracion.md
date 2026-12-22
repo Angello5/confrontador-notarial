@@ -12,6 +12,7 @@ Reglas:
 - Un valor que no sea válido detiene el arranque del worker con un mensaje que nombra la variable.
 - Un worker por equipo: uno principal (la PC) y uno de respaldo (el servidor).
 - Los dos equipos usan el mismo commit, el mismo `OCR_MOTOR` y la misma capa de sentido. `migrate` solo se ejecuta en el servidor, antes de actualizar la PC.
+- `EXPEDIENTES_MAX_INTENTOS` y `EXPEDIENTES_PLAZO_LECTURA` (F84) limitan la lectura de un documento. El plazo puede ser distinto en cada equipo, según su velocidad ([valores](../../065-intentos-plazo-lectura/spec.md#valores-propuestos)).
 - `EXPEDIENTES_TEMP_DIR` y `EXPEDIENTES_ORIGINALES_DIR` son la misma ruta en los dos equipos: en la PC, un enlace (`mklink /D`) a la carpeta compartida del servidor.
 
 Comando de aprovisionamiento:

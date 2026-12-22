@@ -4,6 +4,12 @@ import hashlib
 import importlib.metadata
 import io
 import json
+import os
+import socket
+import subprocess
+import sys
+from contextlib import suppress
+from pathlib import Path
 
 import pymupdf
 import pytest
@@ -274,3 +280,72 @@ def test_comprobar_motor_rechaza_valores_invalidos(monkeypatch):
     monkeypatch.setenv("OCR_PROCESOS", "muchos")
     with pytest.raises(ValueError, match="OCR_PROCESOS"):
         extraccion.comprobar_motor()
+
+
+# --- los procesos de lectura terminan con el worker (F84) ---
+
+_WORKER_FICTICIO = """
+import ctypes, socket, sys, time
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
+from pathlib import Path
+
+from adaptadores import extraccion
+
+
+def iniciar():
+    extraccion._ocr = lambda: None  # sin cargar los modelos
+    extraccion._iniciar_lector()
+
+
+def leer(puerto, colgado):
+    conexion = socket.create_connection(("127.0.0.1", puerto))
+    conexion.sendall(b"1")
+    if not colgado:
+        time.sleep(60)
+    elif sys.platform == "win32":
+        ctypes.PyDLL("kernel32").Sleep(60_000)
+    else:
+        ctypes.PyDLL(None).sleep(60)
+
+
+if __name__ == "__main__":
+    grupo = ProcessPoolExecutor(
+        1, mp_context=get_context("spawn"), initializer=iniciar
+    )
+    grupo.submit(leer, int(sys.argv[1]), sys.argv[2] == "colgado")
+    while not Path("terminar").exists():
+        time.sleep(0.05)
+    extraccion.terminar()
+"""
+
+
+@pytest.mark.parametrize("lector", ["colgado", "sano"])
+def test_ningun_proceso_de_lectura_sobrevive_al_worker(tmp_path, lector):
+    """Con el lector colgado en una llamada nativa, el worker lo cierra antes de
+    terminar. Si el worker muere de golpe, el lector sano se cierra solo."""
+    guion = tmp_path / "worker_ficticio.py"
+    guion.write_text(_WORKER_FICTICIO, encoding="utf-8")
+    raiz = Path(__file__).resolve().parents[1]
+    with socket.create_server(("127.0.0.1", 0)) as servidor:
+        servidor.settimeout(15)
+        worker = subprocess.Popen(  # noqa: S603 intérprete propio y guion fijo, sin shell
+            [sys.executable, str(guion), str(servidor.getsockname()[1]), lector],
+            cwd=tmp_path,
+            env={**os.environ, "PYTHONPATH": str(raiz)},
+        )
+        try:
+            conexion, _ = servidor.accept()
+            with conexion:
+                conexion.settimeout(15)
+                assert conexion.recv(1) == b"1"
+                if lector == "colgado":
+                    (tmp_path / "terminar").touch()
+                else:
+                    worker.kill()
+                # El sistema corta la conexión cuando el lector termina.
+                with suppress(ConnectionResetError):
+                    assert conexion.recv(1) == b""
+            assert worker.wait(15) != 0
+        finally:
+            worker.kill()

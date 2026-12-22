@@ -63,6 +63,11 @@ Un worker por equipo: uno principal y uno de respaldo (F81). `WORKER_ROL`
 no da señal de vida. Al actualizar, primero el servidor (con `migrate`) y
 después el otro equipo, siempre al mismo commit. Detalle en
 [el contrato de F81](specs/062-worker-principal-respaldo/contracts/configuracion.md).
+Un documento que tumba al worker se intenta `EXPEDIENTES_MAX_INTENTOS` veces (3) y
+una lectura dura como máximo `EXPEDIENTES_PLAZO_LECTURA` segundos (3600); después
+queda en error y la cola sigue (F84). Al vencer el plazo el worker termina: hace
+falta algo que lo relance, como `scripts/windows/iniciar.ps1`. Detalle en
+[la spec de F84](specs/065-intentos-plazo-lectura/spec.md).
 El worker procesa la cola y
 termina: prográmalo cada minuto o ejecútalo en bucle (`--continuo`). Detalle en
 [la guía F4](specs/004-expedientes/quickstart.md).

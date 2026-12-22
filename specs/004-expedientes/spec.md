@@ -125,7 +125,7 @@ Como administrador del servidor, quiero poder borrar el texto extraído de un ex
 - **FR-011**: El sistema DEBE rechazar formatos no admitidos y archivos que superen el tamaño máximo configurado, antes de almacenarlos. El máximo por defecto es 25 MB.
 - **FR-012**: El sistema NO DEBE guardar el archivo original ni su contenido binario más allá del procesamiento.
 - **FR-013**: El sistema DEBE permitir eliminar un documento de un expediente, previa confirmación, sin afectar al texto que otros documentos compartan.
-- **FR-014**: El sistema DEBE devolver a `PENDIENTE` un documento que lleve más de 15 minutos en `PROCESANDO`, para que la caída del worker no lo deje atrapado. El umbral es configurable.
+- **FR-014**: El sistema DEBE devolver a `PENDIENTE` un documento que lleve más de 15 minutos en `PROCESANDO`, para que la caída del worker no lo deje atrapado. El umbral es configurable. Desde F84, un documento que agota sus intentos de lectura pasa a `ERROR` en vez de volver a la cola (`specs/065-intentos-plazo-lectura/`).
 - **FR-015**: La supresión del texto de un expediente DEBE vaciar también las entradas compartidas con otros expedientes, e informar cuántos quedaron afectados.
 
 ### Requisitos de seguridad y privacidad (Constitución IV y VI)
