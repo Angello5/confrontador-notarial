@@ -308,7 +308,7 @@ def test_lista_muestra_chip_documentos_y_actualizado(client, usuario_ficticio):
     assert "Nuevo kardex" in contenido
     assert 'class="chip" data-estado="ERROR"' in contenido
     assert ">Documentos</th>" in contenido
-    assert 'class="th-orden" @click="ordenar()">Actualizado' in contenido
+    assert 'class="th-orden" href="?orden=asc">Actualizado' in contenido
     assert "abierto: false" in contenido
 
 

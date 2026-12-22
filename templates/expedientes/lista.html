@@ -32,22 +32,9 @@
 
   <section class="panel" aria-labelledby="lista-expedientes"
     x-data="{
-      q: '',
-      estado: new URLSearchParams(location.search).get('estado') || 'TODOS',
-      filas: [],
-      asc: false,
       abierto: null,
       menu: {},
       eliminar: null,
-      iniciar() {
-        this.filas = [...this.$root.querySelectorAll('tbody tr[data-codigo]')].map(tr => ({ codigo: tr.dataset.codigo, estado: tr.dataset.estado }));
-      },
-      visible(codigo, estado) {
-        const q = this.q.trim().toUpperCase();
-        return (!q || codigo.toUpperCase().includes(q)) && (this.estado === 'TODOS' || estado === this.estado);
-      },
-      cuenta(estado) { return estado === 'TODOS' ? this.filas.length : this.filas.filter(f => f.estado === estado).length; },
-      get visibles() { return this.filas.filter(f => this.visible(f.codigo, f.estado)).length; },
       // Fijo al viewport: dentro de .tabla-desliza (overflow) un menú absoluto queda recortado.
       alternar(id, boton) {
         if (this.abierto === id) { this.abierto = null; return; }
@@ -59,14 +46,9 @@
           const alto = boton.nextElementSibling.offsetHeight;
           if (r.bottom + 4 + alto > innerHeight && r.top - 4 - alto > 0) this.menu = { top: r.top - 4 - alto + 'px', right };
         });
-      },
-      ordenar() {
-        this.asc = !this.asc;
-        const cuerpo = this.$root.querySelector('tbody');
-        [...cuerpo.children].sort((a, b) => this.asc ? a.dataset.t - b.dataset.t : b.dataset.t - a.dataset.t).forEach(tr => cuerpo.appendChild(tr));
       }
     }"
-    x-init="iniciar()" @click.outside="abierto = null" @keydown.escape="abierto = null" @scroll.window.capture="abierto = null" @resize.window="abierto = null">
+    @click.outside="abierto = null" @keydown.escape="abierto = null" @scroll.window.capture="abierto = null" @resize.window="abierto = null">
     <div class="panel-cab">
       <h2 id="lista-expedientes" class="panel-titulo empuja">{% if vehicular %}{% if archivados %}TV archivadas{% else %}Mis TV{% endif %}{% elif archivados %}Kardex archivados{% else %}Mis kardex{% endif %}</h2>
       {% if es_administrador %}
@@ -77,20 +59,25 @@
       {% endif %}
     </div>
 
-    {% if expedientes %}
+    {% if hay_kardex %}
       <div class="filtros">
-        <label class="buscador">
-          <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
-          <input type="search" x-model="q" placeholder="Buscar por N.° de {% if vehicular %}TV{% else %}kardex{% endif %}" aria-label="Buscar por N.° de {% if vehicular %}TV{% else %}kardex{% endif %}">
-        </label>
+        <form class="buscar" method="get" role="search">
+          {% for clave, valor in filtros.items %}{% if clave != "q" %}<input type="hidden" name="{{ clave }}" value="{{ valor }}">{% endif %}{% endfor %}
+          <label class="buscador">
+            <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
+            <input type="search" name="q" value="{{ filtros.q }}" placeholder="Buscar por N.° de {% if vehicular %}TV{% else %}kardex{% endif %}" aria-label="Buscar por N.° de {% if vehicular %}TV{% else %}kardex{% endif %}">
+          </label>
+          <button class="btn btn-sm" type="submit">Buscar</button>
+        </form>
         {% if not archivados %}
           <div class="filtro-chips" role="group" aria-label="Filtrar por estado">
-            <template x-for="[clave, etiqueta] in [['TODOS', 'Todos'], ['LISTO', 'Listo'], ['PROCESANDO', 'Procesando'], ['ERROR', 'Con error'], ['VACIO', 'Sin documentos']]" :key="clave">
-              <button type="button" class="filtro-chip" :aria-pressed="estado === clave" @click="estado = clave"><span x-text="etiqueta"></span><span class="filtro-num" x-text="cuenta(clave)"></span></button>
-            </template>
+            {% for clave, etiqueta, cuantos in chips %}
+              <a class="filtro-chip" href="{{ request.path }}{% querystring filtros estado=clave %}"{% if clave == estado %} aria-current="true"{% endif %}>{{ etiqueta }}<span class="filtro-num">{{ cuantos }}</span></a>
+            {% endfor %}
           </div>
         {% endif %}
       </div>
+      {% if expedientes %}
       <div class="tabla-desliza">
         <table class="tabla tabla-media">
           <caption class="visually-hidden">{% if vehicular %}TV{% else %}Kardex{% endif %} visibles y su estado derivado</caption>
@@ -99,12 +86,16 @@
             <th scope="col">Estado</th>
             <th scope="col">Documentos</th>
             <th scope="col">Errores</th>
-            <th scope="col" :aria-sort="asc ? 'ascending' : 'descending'"><button type="button" class="th-orden" @click="ordenar()">Actualizado<svg class="ico" aria-hidden="true"><use :href="asc ? '#i-arrow-up' : '#i-arrow-down'" href="#i-arrow-down"/></svg></button></th>
+            {% if antiguos_primero %}
+              <th scope="col" aria-sort="ascending"><a class="th-orden" href="{% querystring filtros orden=None %}">Actualizado<svg class="ico" aria-hidden="true"><use href="#i-arrow-up"/></svg></a></th>
+            {% else %}
+              <th scope="col" aria-sort="descending"><a class="th-orden" href="{% querystring filtros orden="asc" %}">Actualizado<svg class="ico" aria-hidden="true"><use href="#i-arrow-down"/></svg></a></th>
+            {% endif %}
             <th scope="col"><span class="visually-hidden">Acciones</span></th>
           </tr></thead>
           <tbody>
             {% for expediente, resumen in expedientes %}
-              <tr data-codigo="{{ expediente.codigo }}" data-estado="{{ resumen.estado }}" data-t="{{ expediente.actualizado|date:'U' }}" x-show="visible($el.dataset.codigo, $el.dataset.estado)">
+              <tr data-codigo="{{ expediente.codigo }}">
                 <th scope="row">{% if archivados %}{{ expediente.codigo }}{% else %}<a class="codigo-enlace" href="{% url 'expediente_detalle' expediente.pk %}">{{ expediente.codigo }}</a>{% endif %}</th>
                 <td>{% include "core/_chip.html" with estado=resumen.estado %}</td>
                 <td>{{ resumen.total }}</td>
@@ -131,12 +122,23 @@
           </tbody>
         </table>
       </div>
-      <div class="vacio" role="status" x-show="!visibles" x-cloak>
+      <div class="panel-pie paginas">
+        <div><span>{{ pagina.start_index }}–{{ pagina.end_index }}</span> de <span>{{ pagina.paginator.count }}</span> {% if vehicular %}TV{% else %}kardex{% endif %}</div>
+        {% if pagina.has_other_pages %}
+          <nav aria-label="Páginas de la lista">
+            {% if pagina.has_previous %}<a class="btn btn-sm" rel="prev" href="{% querystring filtros pagina=pagina.previous_page_number %}">Anterior</a>{% endif %}
+            <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+            {% if pagina.has_next %}<a class="btn btn-sm" rel="next" href="{% querystring filtros pagina=pagina.next_page_number %}">Siguiente</a>{% endif %}
+          </nav>
+        {% endif %}
+      </div>
+      {% else %}
+      <div class="vacio" role="status">
         <svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg>
         <strong>{% if vehicular %}Ninguna TV coincide{% else %}Ningún kardex coincide{% endif %} con el filtro.</strong>
         <span>Cambie el número buscado o el estado.</span>
       </div>
-      <div class="panel-pie" aria-live="polite"><span x-text="visibles">{{ expedientes|length }}</span> de <span x-text="filas.length">{{ expedientes|length }}</span> {% if vehicular %}TV{% else %}kardex{% endif %}</div>
+      {% endif %}
     {% else %}
       <div class="vacio" role="status">
         <svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg>

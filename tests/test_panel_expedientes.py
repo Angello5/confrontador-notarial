@@ -1,6 +1,10 @@
 """F25: abrir, editar y eliminar (archivar) expedientes desde el panel."""
 
 # ruff: noqa: F811
+import re
+from html import unescape
+from urllib.parse import parse_qsl
+
 import pytest
 from django.test import Client
 
@@ -451,5 +455,314 @@ def test_actualizado_es_la_hora_del_ultimo_documento_procesado_y_ordena(
         (sin_procesar, hora(2026, 5, 1, 12, 0)),
     ):
         fila = _fila(contenido, expediente.codigo)
-        assert f'data-t="{int(esperada.timestamp())}"' in fila
         assert esperada.strftime("%d/%m/%Y %H:%M") in fila
+
+
+# F85 · Lista por páginas, con los contadores en una consulta
+
+
+def _kardex(usuario, codigo, *estados, tipo="NOTARIAL"):
+    """Kardex ficticio con un documento en cada estado pedido."""
+    from expedientes.models import Documento, Expediente
+
+    expediente = Expediente.objects.create(codigo=codigo, creado_por=usuario, tipo=tipo)
+    for indice, estado in enumerate(estados):
+        Documento.objects.create(
+            expediente=expediente,
+            rol=Documento.CLIENTE,
+            nombre_original=f"recaudo-{indice}.txt",
+            hash_archivo=f"{expediente.pk}-{indice}".ljust(64, "0"),
+            tamano_bytes=4,
+            estado=estado,
+            subido_por=usuario,
+        )
+    return expediente
+
+
+def _codigos(respuesta):
+    return [e.codigo for e, _ in respuesta.context["expedientes"]]
+
+
+def _contadores(respuesta):
+    """{etiqueta: número} de los filtros por estado, como se ven en la página."""
+    return {
+        etiqueta: int(numero)
+        for etiqueta, numero in re.findall(
+            r'class="filtro-chip"[^>]*>([^<]+)<span class="filtro-num">(\d+)</span>',
+            respuesta.content.decode(),
+        )
+    }
+
+
+def _enlaces(respuesta):
+    """Parámetros de cada enlace de filtro, orden o página de la lista."""
+    return [
+        dict(parse_qsl(unescape(consulta)))
+        for consulta in re.findall(
+            r'href="[^"?]*\?([^"]*)"', respuesta.content.decode()
+        )
+    ]
+
+
+def test_lista_reparte_los_kardex_en_paginas(client, usuario_ficticio):
+    from expedientes.views import KARDEX_POR_PAGINA
+
+    for numero in range(KARDEX_POR_PAGINA + 2):
+        _kardex(usuario_ficticio, f"KDX-F85-{numero:02}")
+    client.force_login(usuario_ficticio)
+
+    primera = client.get("/expedientes/")
+    segunda = client.get("/expedientes/?pagina=2")
+
+    # Del actualizado más reciente al más antiguo, sin repetir ni saltar ninguno.
+    assert len(_codigos(primera)) == KARDEX_POR_PAGINA
+    assert _codigos(primera) + _codigos(segunda) == [
+        f"KDX-F85-{numero:02}" for numero in reversed(range(KARDEX_POR_PAGINA + 2))
+    ]
+    total = KARDEX_POR_PAGINA + 2
+    assert (
+        f"<span>1–{KARDEX_POR_PAGINA}</span> de <span>{total}</span> kardex"
+        in primera.content.decode()
+    )
+    assert "Página 2 de 2" in segunda.content.decode()
+    assert {"pagina": "2"} in _enlaces(primera)
+    assert {"pagina": "1"} in _enlaces(segunda)
+
+
+@pytest.mark.parametrize(
+    ("pagina", "esperado"),
+    [("", "KDX-F85-2"), ("abc", "KDX-F85-2"), ("0", "KDX-F85-1"), ("99", "KDX-F85-1")],
+)
+def test_una_pagina_que_no_existe_muestra_una_que_si(
+    client, usuario_ficticio, monkeypatch, pagina, esperado
+):
+    monkeypatch.setattr("expedientes.views.KARDEX_POR_PAGINA", 1)
+    for numero in (1, 2):
+        _kardex(usuario_ficticio, f"KDX-F85-{numero}")
+    client.force_login(usuario_ficticio)
+
+    respuesta = client.get("/expedientes/", {"pagina": pagina})
+
+    assert respuesta.status_code == 200
+    assert _codigos(respuesta) == [esperado]
+
+
+def test_los_contadores_y_los_filtros_abarcan_todas_las_paginas(
+    client, usuario_ficticio, otro_usuario, monkeypatch
+):
+    monkeypatch.setattr("expedientes.views.KARDEX_POR_PAGINA", 2)
+    _kardex(usuario_ficticio, "KDX-F85-ERROR-1", "ERROR", "LISTO")
+    _kardex(usuario_ficticio, "KDX-F85-VACIO")
+    _kardex(usuario_ficticio, "KDX-F85-COLA", "PENDIENTE", "LISTO")
+    _kardex(usuario_ficticio, "KDX-F85-LEYENDO", "PROCESANDO")
+    _kardex(usuario_ficticio, "KDX-F85-ERROR-2", "ERROR", "PENDIENTE")
+    for numero in range(3):
+        _kardex(usuario_ficticio, f"KDX-F85-LISTO-{numero}", "LISTO", "LISTO")
+    _kardex(usuario_ficticio, "TV-F85", "LISTO", tipo="VEHICULAR")
+    _kardex(otro_usuario, "KDX-F85-AJENO", "ERROR")
+    client.force_login(usuario_ficticio)
+
+    todos = client.get("/expedientes/")
+    con_error = client.get("/expedientes/?estado=ERROR")
+
+    contadores = {
+        "Todos": 8,
+        "Listo": 3,
+        "Procesando": 2,
+        "Con error": 2,
+        "Sin documentos": 1,
+    }
+    assert _contadores(todos) == contadores
+    # Los dos con error no están en la primera página de «Todos».
+    assert _codigos(todos) == ["KDX-F85-LISTO-2", "KDX-F85-LISTO-1"]
+    assert _codigos(con_error) == ["KDX-F85-ERROR-2", "KDX-F85-ERROR-1"]
+    # Filtrar no cambia los contadores: siguen siendo los de toda la lista.
+    assert _contadores(con_error) == contadores
+    assert _contadores(client.get("/expedientes/vehicular/"))["Todos"] == 1
+
+
+@pytest.mark.parametrize(
+    ("documentos", "estado"),
+    [
+        ((), "VACIO"),
+        (("LISTO", "LISTO"), "LISTO"),
+        (("LISTO", "PENDIENTE"), "PROCESANDO"),
+        (("LISTO", "PROCESANDO"), "PROCESANDO"),
+        (("LISTO", "ERROR"), "ERROR"),
+        (("PENDIENTE", "PROCESANDO", "ERROR"), "ERROR"),
+    ],
+)
+def test_lista_inicio_y_detalle_derivan_el_mismo_estado(
+    client, usuario_ficticio, documentos, estado
+):
+    expediente = _kardex(usuario_ficticio, "KDX-F85-ESTADO", *documentos)
+    client.force_login(usuario_ficticio)
+
+    ((_, en_lista),) = client.get("/expedientes/").context["expedientes"]
+    ((_, en_inicio),) = client.get("/").context["ultimos"]
+    en_detalle = client.get(f"/expedientes/{expediente.pk}/estado/").json()["resumen"]
+
+    assert en_lista["estado"] == en_inicio["estado"] == estado
+    assert en_lista["total"] == len(documentos)
+    assert en_detalle == {
+        "estado": estado,
+        "total": len(documentos),
+        "pendientes": documentos.count("PENDIENTE"),
+        "procesando": documentos.count("PROCESANDO"),
+        "listos": documentos.count("LISTO"),
+        "errores": documentos.count("ERROR"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("consulta", "esperados"),
+    [
+        ({"q": "k-1"}, ["K-12", "K-1"]),  # parte del número, sin mirar mayúsculas
+        ({"q": "  K-12 "}, ["K-12"]),
+        ({"q": "K_1"}, ["K_1"]),  # «_» y «%» son texto, no comodines
+        ({"q": "%"}, []),
+        ({"q": "K\x001"}, []),  # PostgreSQL no admite el carácter nulo
+        ({"q": "K-1", "estado": "LISTO"}, ["K-12"]),
+        ({"q": "K-1", "orden": "asc"}, ["K-1", "K-12"]),
+        ({"orden": "asc"}, ["K-1", "K_1", "K-12"]),
+        ({"estado": "OTRO", "orden": "otro"}, ["K-12", "K_1", "K-1"]),
+    ],
+)
+def test_busqueda_filtro_y_orden_se_aplican_a_toda_la_lista(
+    client, usuario_ficticio, consulta, esperados
+):
+    _kardex(usuario_ficticio, "K-1", "ERROR")
+    _kardex(usuario_ficticio, "K_1", "LISTO")
+    _kardex(usuario_ficticio, "K-12", "LISTO")
+    client.force_login(usuario_ficticio)
+
+    respuesta = client.get("/expedientes/", consulta)
+
+    assert _codigos(respuesta) == esperados
+    html = respuesta.content.decode()
+    assert ("Ningún kardex coincide con el filtro." in html) is not bool(esperados)
+    assert ("<table" in html) is bool(esperados)
+
+
+def test_los_enlaces_conservan_los_filtros_y_vuelven_a_la_primera_pagina(
+    client, usuario_ficticio, monkeypatch
+):
+    monkeypatch.setattr("expedientes.views.KARDEX_POR_PAGINA", 1)
+    for numero in range(3):
+        _kardex(usuario_ficticio, f"KDX-F85-{numero}", "ERROR")
+    client.force_login(usuario_ficticio)
+
+    respuesta = client.get(
+        "/expedientes/?nuevo=1&q=F85&estado=ERROR&orden=asc&pagina=2"
+    )
+
+    filtros = {"q": "F85", "estado": "ERROR", "orden": "asc"}
+    enlaces = _enlaces(respuesta)
+    assert {**filtros, "pagina": "1"} in enlaces
+    assert {**filtros, "pagina": "3"} in enlaces
+    assert {**filtros, "estado": "LISTO"} in enlaces
+    assert {"q": "F85", "orden": "asc"} in enlaces  # «Todos»
+    assert {"q": "F85", "estado": "ERROR"} in enlaces  # invertir el orden
+    assert not any("nuevo" in enlace for enlace in enlaces)
+    # Buscar otro número también conserva el estado y el orden.
+    formulario = re.search(
+        r'<form[^>]*role="search".*?</form>', respuesta.content.decode(), re.S
+    ).group(0)
+    assert re.findall(r'type="hidden" name="(\w+)" value="(\w+)"', formulario) == [
+        ("estado", "ERROR"),
+        ("orden", "asc"),
+    ]
+    assert 'name="q" value="F85"' in formulario
+
+
+def test_todos_vuelve_al_principio_desde_cualquier_pagina(
+    client, usuario_ficticio, monkeypatch
+):
+    monkeypatch.setattr("expedientes.views.KARDEX_POR_PAGINA", 1)
+    for numero in range(2):
+        _kardex(usuario_ficticio, f"KDX-F85-{numero}")
+    client.force_login(usuario_ficticio)
+
+    contenido = client.get("/expedientes/?pagina=2").content.decode()
+
+    # Un enlace vacío recargaría la página abierta.
+    assert re.search(r'href="/expedientes/" aria-current="true">Todos<', contenido)
+
+
+def test_archivados_se_reparten_en_paginas_y_no_se_mezclan(
+    client, usuario_ficticio, administrador_ficticio, monkeypatch
+):
+    from django.utils import timezone
+
+    from expedientes.models import Expediente
+
+    monkeypatch.setattr("expedientes.views.KARDEX_POR_PAGINA", 1)
+    for codigo in ("KDX-F85-ACTIVO", "KDX-F85-A", "KDX-F85-B"):
+        _kardex(usuario_ficticio, codigo, "LISTO")
+    Expediente.objects.exclude(codigo="KDX-F85-ACTIVO").update(
+        archivado_el=timezone.now()
+    )
+    client.force_login(administrador_ficticio)
+
+    primera = client.get("/expedientes/?archivados=1")
+    segunda = client.get("/expedientes/?archivados=1&pagina=2")
+
+    assert _codigos(primera) + _codigos(segunda) == ["KDX-F85-B", "KDX-F85-A"]
+    assert {"archivados": "1", "pagina": "2"} in _enlaces(primera)
+    assert _contadores(primera) == {}  # el filtro por estado es solo de los activos
+    assert _codigos(client.get("/expedientes/")) == ["KDX-F85-ACTIVO"]
+
+
+def test_lista_e_inicio_no_hacen_mas_consultas_con_mas_kardex(
+    client, usuario_ficticio, crear_documento_listo
+):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    def consultas():
+        total = []
+        for ruta in ("/expedientes/", "/"):
+            with CaptureQueriesContext(connection) as capturadas:
+                assert client.get(ruta).status_code == 200
+            total.append(len(capturadas))
+        return total
+
+    client.force_login(usuario_ficticio)
+    _confrontado(crear_documento_listo, usuario_ficticio, "KDX-F85-Q0")
+    con_uno = consultas()
+    for numero in range(1, 5):
+        _confrontado(crear_documento_listo, usuario_ficticio, f"KDX-F85-Q{numero}")
+
+    assert consultas() == con_uno
+
+
+def test_lista_solo_carga_los_hallazgos_de_su_pagina(
+    client, usuario_ficticio, crear_documento_listo, monkeypatch
+):
+    from expedientes import services
+
+    monkeypatch.setattr("expedientes.views.KARDEX_POR_PAGINA", 2)
+    for numero in range(4):
+        _confrontado(
+            crear_documento_listo,
+            usuario_ficticio,
+            f"KDX-F85-H{numero}",
+            regla=[{"campo": "DNI"}] * numero,
+        )
+    leidas = []
+    original = services._observaciones
+
+    def espia(corrida):
+        leidas.append(corrida)
+        return original(corrida)
+
+    monkeypatch.setattr(services, "_observaciones", espia)
+    client.force_login(usuario_ficticio)
+
+    respuesta = client.get("/expedientes/")
+
+    assert [
+        (e.codigo, resumen["observaciones"])
+        for e, resumen in respuesta.context["expedientes"]
+    ] == [("KDX-F85-H3", 3), ("KDX-F85-H2", 2)]
+    assert len(leidas) == 2

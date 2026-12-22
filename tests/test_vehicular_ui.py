@@ -289,9 +289,11 @@ def test_pantallas_vehiculares_dicen_tv_y_no_kardex(
             "TV visibles y su estado derivado",
             ">N.° de TV</th>",
             "Eliminar TV",
-            "Ninguna TV coincide con el filtro.",
             "</span> TV</div>",
             "¿Eliminar la TV ",
+        ],
+        reverse("vehicular_lista") + "?q=NO-EXISTE": [
+            "Ninguna TV coincide con el filtro.",
         ],
         reverse("expediente_detalle", args=[pk]): [
             'aria-label="Eliminar TV"',
