@@ -59,7 +59,10 @@ La lectura de escaneos (F76) se configura con `OCR_MOTOR` (`openvino` u
 F76; la lectura rápida se activa en el servidor de la notaría (6 núcleos sin
 Hyper-Threading) cuando su medición la apruebe. Con F81 hay un worker por equipo:
 `WORKER_ROL` (`principal` en la PC, `respaldo` en el servidor) y
-`WORKER_RESPALDO_ESPERA`; sin `WORKER_ROL`, el worker de siempre. Los modelos y
+`WORKER_RESPALDO_ESPERA`; sin `WORKER_ROL`, el worker de siempre. Los topes de un
+documento (F83) son `EXTRACCION_MAX_PAGINAS`, `EXTRACCION_MAX_PIXELES`,
+`EXTRACCION_MAX_DESCOMPRIMIDO` y `EXTRACCION_MAX_RAZON`, iguales en los dos equipos;
+el que los pasa queda en error sin leerse. Los modelos y
 el diccionario se aprovisionan con `python manage.py descargar_modelos`. La suite fija `onnxruntime` y un
 proceso; la
 lectura rápida se prueba en `tests/test_lectura_paralela.py` y se mide con
