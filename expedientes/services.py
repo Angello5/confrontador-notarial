@@ -636,7 +636,6 @@ def _procesar_fila(documento):
         documento.error = "No se pudo procesar el archivo."
         documento.procesado_el = timezone.now()
         documento.procesando_el = None
-        documento.ruta_temporal = ""
         Documento.objects.filter(pk=documento.pk).update(
             estado=documento.estado,
             error=documento.error,
@@ -644,13 +643,13 @@ def _procesar_fila(documento):
             procesando_el=None,
             ruta_temporal="",
         )
+        documento.ruta_temporal = ""
     else:
         documento.texto_extraido = texto
         documento.estado = Documento.LISTO
         documento.error = ""
         documento.procesado_el = timezone.now()
         documento.procesando_el = None
-        documento.ruta_temporal = ""
         documento.metricas = {
             **documento.metricas,
             "cola_segundos": round(
@@ -675,8 +674,10 @@ def _procesar_fila(documento):
             ruta_temporal="",
             metricas=documento.metricas,
         )
+        documento.ruta_temporal = ""
     finally:
-        # La contención no consume ni elimina la entrada del intento pendiente.
+        # Solo se borra con el resultado guardado: tras la contención o un corte
+        # de la base queda otro intento, que necesita el archivo.
         if documento.ruta_temporal == "":
             _borrar_temporal(ruta)
     return documento

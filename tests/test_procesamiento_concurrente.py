@@ -125,6 +125,37 @@ def test_dos_consumidores_no_duplican_extraccion_y_reutilizan():
     assert llamadas == [1]
 
 
+def test_la_contencion_devuelve_el_documento_a_la_cola_con_su_archivo(
+    usuario_ficticio, monkeypatch, tmp_path
+):
+    from expedientes.bloqueos import exclusivo
+    from expedientes.models import Documento, Expediente
+    from expedientes.services import procesar_documento
+
+    monkeypatch.setattr(
+        "expedientes.services.extraccion.version_extractor", lambda *_: "ficticio"
+    )
+    temporal = tmp_path / "ficticio.tmp"
+    temporal.write_bytes(b"contenido ficticio")
+    documento = Documento.objects.create(
+        expediente=Expediente.objects.create(
+            codigo="FICTICIO-CONTENCION", creado_por=usuario_ficticio
+        ),
+        rol="CLIENTE",
+        nombre_original="ficticio.txt",
+        hash_archivo="e" * 64,
+        tamano_bytes=temporal.stat().st_size,
+        ruta_temporal=str(temporal),
+        subido_por=usuario_ficticio,
+    )
+    # Otro worker lee el mismo contenido, subido en otro kardex.
+    with exclusivo("texto", f"{documento.hash_archivo}:ficticio"):
+        assert otra_conexion(lambda: procesar_documento(documento.pk)) is None
+    documento.refresh_from_db()
+    assert (documento.estado, documento.ruta_temporal) == ("PENDIENTE", str(temporal))
+    assert temporal.exists()
+
+
 @pytest.mark.parametrize("ronda", range(10))
 def test_dos_workers_no_toman_el_mismo_documento(usuario_ficticio, ronda):
     from expedientes.models import Documento, Expediente

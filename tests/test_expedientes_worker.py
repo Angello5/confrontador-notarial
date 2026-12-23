@@ -214,6 +214,73 @@ def test_comando_recupera_vencido_al_arrancar_y_lo_procesa(
     assert not ruta.exists()
 
 
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "corte",
+    ['INTO "expedientes_textoextraido"', '"procesado_el" ='],
+    ids=["texto", "resultado"],
+)
+def test_un_corte_de_la_base_al_guardar_no_pierde_el_archivo(
+    monkeypatch, tmp_path, corte
+):
+    """La lectura fue correcta y la base deja de responder al guardar el texto
+    (camino de error) o, con el texto ya guardado, al guardar el resultado."""
+    from django.contrib.auth import get_user_model
+    from django.db import OperationalError, connection
+
+    from expedientes.models import Documento, Expediente
+
+    usuario = get_user_model().objects.create_user(username="usuario_ficticio")
+    ruta = tmp_path / "corte-ficticio.tmp"
+    ruta.write_bytes(b"contenido ficticio")
+    documento = Documento.objects.create(
+        expediente=Expediente.objects.create(
+            codigo="EXP-FICTICIO-CORTE", creado_por=usuario
+        ),
+        rol="CLIENTE",
+        nombre_original="corte-ficticio.txt",
+        hash_archivo="c" * 64,
+        tamano_bytes=ruta.stat().st_size,
+        ruta_temporal=str(ruta),
+        subido_por=usuario,
+    )
+    monkeypatch.setattr(
+        "expedientes.services.extraccion.version_extractor",
+        lambda *_: "ocr-ficticio-v1",
+    )
+    monkeypatch.setattr(
+        "expedientes.services.extraccion.leer_con_calidad",
+        lambda leida: leida.read_text(),
+    )
+    sin_base = False
+
+    def cortar(ejecutar, sql, *resto):
+        nonlocal sin_base
+        sin_base = sin_base or corte in sql
+        if sin_base:
+            raise OperationalError("conexión cortada (ficticio)")
+        return ejecutar(sql, *resto)
+
+    with connection.execute_wrapper(cortar), pytest.raises(OperationalError):
+        call_command("procesar_documentos")
+    connection.close()  # Como en un corte real: PostgreSQL suelta los bloqueos.
+
+    documento.refresh_from_db()
+    assert documento.estado == "PROCESANDO"
+    assert ruta.exists()
+
+    Documento.objects.filter(pk=documento.pk).update(
+        procesando_el=timezone.now() - timedelta(minutes=16)
+    )
+    call_command("procesar_documentos")
+
+    documento.refresh_from_db()
+    assert documento.estado == "LISTO"
+    assert documento.texto_extraido.texto == "contenido ficticio"
+    assert documento.ruta_temporal == ""
+    assert not ruta.exists()
+
+
 # --- F76 ---
 
 
