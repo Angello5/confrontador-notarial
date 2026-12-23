@@ -3482,8 +3482,7 @@ def revisar(
     for v in RE_RUC_BORRADOR.findall(d):
         vistos.setdefault("RUC", set()).add(v)
         if v not in rucs:
-            # Entre dos RUC igual de cerca, el menor (F22, FR-002).
-            obs.append(f"[RUC] «{v}» {_debe_decir(_cercanos(v, rucs)[:1])}")
+            obs.append(f"[RUC] «{v}» {_debe_decir(_cercanos(v, rucs))}")
     for hallado, esperado in _direcciones_observadas(
         cat.get("DIRECCION", ()), destino, getattr(cat, "vocabulario", Counter())
     ):

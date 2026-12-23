@@ -2,6 +2,8 @@
 
 from datetime import date
 
+import pytest
+
 from nucleo.verificar import (
     Catalogo,
     Persona,
@@ -62,6 +64,15 @@ def test_ruc_de_longitud_incorrecta_o_ajeno():
     assert _discrepancias(cat, borrador, "RUC") == [
         "[RUC] «2000000001» debe decir «20000000001»",
         "[RUC] «55555555555» no coincide con ninguna fuente",
+    ]
+
+
+@pytest.mark.parametrize("escrito", ["20000000007", "2000000000"])
+def test_ruc_igual_de_parecido_a_dos_no_sugiere_ninguno(escrito):
+    """Proponer uno sería al azar: podía ser el RUC de otra empresa o familiar."""
+    cat = catalogo({"minuta.docx": "RUC 20000000001. RUC 20000000003."})
+    assert _discrepancias(cat, f"CON RUC {escrito}.", "RUC") == [
+        f"[RUC] «{escrito}» no coincide con ninguna fuente"
     ]
 
 
