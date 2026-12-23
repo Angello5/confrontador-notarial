@@ -1201,8 +1201,6 @@ def test_advertencia_de_correspondencia_tambien_muestra_la_extraccion(
 
 
 def test_resumen_extraccion_separa_personas_con_ficha_y_menciones():
-    from types import SimpleNamespace
-
     from expedientes.services import _resumen_extraccion
     from nucleo.verificar import catalogo
 
@@ -1219,13 +1217,9 @@ def test_resumen_extraccion_separa_personas_con_ficha_y_menciones():
             "CLARA FICTELIA SOLARIA, DE NACIONALIDAD PERUANA. DNI 90000033"
         ),
     }
-    documentos = [
-        SimpleNamespace(nombre_original=nombre, texto_extraido=SimpleNamespace(texto=t))
-        for nombre, t in textos.items()
-    ]
     cat = catalogo({f"/srv/privado/{nombre}": t for nombre, t in textos.items()})
 
-    resumen = _resumen_extraccion(documentos, cat)
+    resumen = _resumen_extraccion(textos, cat)
 
     (ancla,) = resumen["personas"]
     assert ancla["nombre"] == "ALBA LUMARIA ZAFIRO"
@@ -1396,3 +1390,122 @@ def test_confrontacion_monto_por_posicion_lleva_concepto_y_fuente(
     assert monto["concepto"] == "CUOTA 2"
     assert monto["fuente"] == {"archivo": "minuta-ficticia.txt", "pagina": 1}
     assert monto["motivo"] == "CUOTA 2 · minuta-ficticia.txt, página 1"
+
+
+@pytest.fixture
+def con_el_mismo_nombre(expediente_confrontacion, crear_documento_listo):
+    """Documentos distintos que el usuario subió con el mismo nombre de archivo."""
+
+    def crear(rol, nombre, *textos):
+        for numero, texto in enumerate(textos):
+            documento = crear_documento_listo(
+                expediente_confrontacion, rol, f"{rol}-{numero}-ficticio.pdf", texto
+            )
+            documento.nombre_original = nombre
+            documento.save(update_fields=["nombre_original"])
+
+    return crear
+
+
+def test_dos_recaudos_con_el_mismo_nombre_cuentan_los_dos(
+    expediente_confrontacion, crear_documento_listo, con_el_mismo_nombre
+):
+    """P-05: con un «dni.pdf» tapando a otro, un borrador correcto salía observado."""
+    from expedientes.models import Documento
+    from expedientes.services import confrontar_borrador
+
+    con_el_mismo_nombre(
+        Documento.CLIENTE,
+        "dni.pdf",
+        "CUI: 90000011 - 5\nAPELLIDO PATERNO  LUMARIA\nAPELLIDO MATERNO  ZAFIRO\n"
+        "NOMBRES  ALBA",
+        "CUI: 90000022 - 3\nAPELLIDO PATERNO  TELURIO\nAPELLIDO MATERNO  NEBULOSA\n"
+        "NOMBRES  BRUNO",
+    )
+    crear_documento_listo(
+        expediente_confrontacion,
+        Documento.MINUTA,
+        "minuta-ficticia.txt",
+        "SIRVASE EXTENDER LA ESCRITURA FICTICIA DE LAS PARTES.",
+    )
+    borrador = crear_documento_listo(
+        expediente_confrontacion,
+        Documento.BORRADOR,
+        "borrador-ficticio.txt",
+        "ALBA LUMARIA ZAFIRO, DE NACIONALIDAD PERUANA, CON DNI 90000011.\n"
+        "BRUNO TELURIO NEBULOSA, DE NACIONALIDAD PERUANA, CON DNI 90000022.",
+    )
+
+    resultado = confrontar_borrador(expediente_confrontacion, borrador)
+
+    assert resultado["estado"] == "RESULTADO"
+    assert resultado["regla"] == resultado["personas"] == []
+    # Cada procedencia dice cuál de los dos archivos es.
+    assert {
+        persona["nombre"]: persona["procedencias"]
+        for persona in resultado["extraccion"]["personas"]
+    } == {
+        "ALBA LUMARIA ZAFIRO": [{"archivo": "dni.pdf", "pagina": 1}],
+        "BRUNO TELURIO NEBULOSA": [{"archivo": "dni (2).pdf", "pagina": 1}],
+    }
+    nombres = ["dni.pdf", "dni (2).pdf", "minuta-ficticia.txt"]
+    documentos = resultado["extraccion"]["documentos"]
+    assert [documento["nombre"] for documento in documentos] == nombres
+    # Los de prueba no traen medición: el aviso de calidad usa los mismos nombres.
+    assert [aviso["documento"] for aviso in resultado["calidad_lectura"]] == [
+        "borrador-ficticio.txt",
+        *nombres,
+    ]
+
+
+def test_dos_minutas_con_el_mismo_nombre_exigen_los_datos_de_las_dos(
+    expediente_confrontacion, crear_documento_listo, con_el_mismo_nombre
+):
+    from expedientes.models import Documento
+    from expedientes.services import confrontar_borrador
+
+    crear_documento_listo(
+        expediente_confrontacion,
+        Documento.CLIENTE,
+        "declaracion-ficticia.txt",
+        _F24_PERSONA,
+    )
+    con_el_mismo_nombre(
+        Documento.MINUTA,
+        "minuta.pdf",
+        _F24_PERSONA + "INMUEBLE INSCRITO EN LA PARTIDA N° 80000001.",
+        _F24_PERSONA + "INMUEBLE INSCRITO EN LA PARTIDA N° 80000002.",
+    )
+    borrador = crear_documento_listo(
+        expediente_confrontacion,
+        Documento.BORRADOR,
+        "borrador-ficticio.txt",
+        _F24_PERSONA,
+    )
+
+    resultado = confrontar_borrador(expediente_confrontacion, borrador)
+
+    partidas = [o["esperado"] for o in resultado["regla"] if o["campo"] == "PARTIDA"]
+    assert partidas == ["80000001", "80000002"]
+
+
+@pytest.mark.parametrize(
+    ("originales", "unicos"),
+    [
+        (["dni.pdf", "minuta.docx"], ["dni.pdf", "minuta.docx"]),
+        (["dni.pdf", "dni.pdf", "dni.pdf"], ["dni.pdf", "dni (2).pdf", "dni (3).pdf"]),
+        # El que se llama así de verdad conserva su nombre.
+        (
+            ["dni.pdf", "dni.pdf", "dni (2).pdf"],
+            ["dni.pdf", "dni (3).pdf", "dni (2).pdf"],
+        ),
+        (["dni", "dni"], ["dni", "dni (2)"]),
+    ],
+)
+def test_nombre_unico_conserva_la_extension(originales, unicos):
+    from types import SimpleNamespace
+
+    from expedientes.services import _nombres_unicos
+
+    documentos = [SimpleNamespace(nombre_original=nombre) for nombre in originales]
+    assert _nombres_unicos(documentos) == unicos

@@ -114,6 +114,7 @@ Como usuario, quiero entender por qué un documento no se puede confrontar cuand
 - **FR-007**: El sistema DEBE indicar, para cada observación cuyo valor aparezca en el borrador, el número de línea y un fragmento del borrador alrededor del hallazgo.
 - **FR-008**: El sistema DEBE usar el umbral ya medido (88) y NO exponerlo al usuario en esta fase.
 - **FR-009**: El sistema DEBE pasar al núcleo un catálogo con `CLIENTE` y `MINUTA`, identificado por `Documento.nombre_original`; la clave conserva la extensión porque el núcleo la usa para decidir si una fuente es imagen al extraer el DNI. Esto no decide qué texto entra a `revisar_parrafos()`.
+  - **Corrección 2026-12-22**: dos documentos pueden llamarse igual (la carga solo impide repetir el mismo contenido). Para que ninguno tape a otro, el repetido lleva número y conserva la extensión: «dni.pdf», «dni (2).pdf», en el orden en que se subieron. Ese nombre se usa en la extracción, las procedencias y los avisos de calidad; el manifiesto de la corrida guarda el nombre original.
 - **FR-010**: El sistema DEBE avisar, y no confrontar, cuando un documento necesario tenga el texto suprimido o vacío.
 - **FR-011**: El sistema NO DEBE guardar las observaciones en esta fase; se calculan cuando se piden.
 - **FR-012**: El sistema NO DEBE ejecutar la capa de léxico en esta fase ni importar nada de `experimental/`.
