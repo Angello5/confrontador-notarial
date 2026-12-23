@@ -94,6 +94,6 @@ Sin pantallas ni textos nuevos. El documento pasa de «Procesando» a «No se pu
 ## Fuera de alcance
 
 - Un plazo para la confrontación, las vistas en PDF y la capa de sentido.
-- **LibreOffice colgado en Windows.** Su límite propio (2 minutos al leer, 10 al dibujar una vista) termina `soffice.exe`, pero no `soffice.bin`, que hace el trabajo, y la espera sigue. Si pasa al leer, lo corta el plazo de F84, aunque `soffice.bin` queda vivo con la copia temporal abierta. Si pasa al dibujar una vista, la cola se detiene. Es anterior a F84, está comprobado con un sustituto de LibreOffice y se corrige en otra tarea.
+- **LibreOffice colgado en Windows.** Al vencer su límite propio (2 minutos al leer, 10 al dibujar una vista) se termina `soffice.exe`, y `soffice.bin`, que hace el trabajo, termina solo. Si `soffice.bin` no responde, no termina y la espera sigue. Cuando pasa al leer, lo corta el plazo de F84, aunque `soffice.bin` queda vivo con la copia temporal abierta. Cuando pasa al dibujar una vista, la cola se detiene. Es anterior a F84 y lo corrige el PR #179.
 - Decir en pantalla por qué falló un documento.
 - Leer siempre en un proceso aparte (ver [plan.md](plan.md), alternativas).
