@@ -6,6 +6,7 @@ perfil abiertos. En Windows, un archivo abierto no se puede borrar.
 """
 
 import os
+import select
 import socket
 import subprocess
 import sys
@@ -45,17 +46,16 @@ def colgado(tmp_path, monkeypatch):
     guion.write_text(_LIBREOFFICE_COLGADO, encoding="utf-8")
     popen, lanzados = subprocess.Popen, []
     with socket.create_server(("127.0.0.1", 0)) as servidor:
-        servidor.settimeout(30)
         puerto = str(servidor.getsockname()[1])
 
         def lanzar(argv, **opciones):
             if argv[0] != extraccion.SOFFICE:
                 return popen(argv, **opciones)
             lanzador = popen([sys.executable, guion, puerto, *argv[1:]], **opciones)
-            try:  # el límite empieza a contar con el documento ya abierto
-                lanzados.append((lanzador, servidor.accept()[0]))
-            except TimeoutError:  # como OSError, _soffice la tomaría por suya
-                pytest.fail("el sustituto de LibreOffice no arrancó a tiempo")
+            # El límite empieza a contar con el documento ya abierto. Con un tiempo de
+            # espera en accept, _soffice tomaría el TimeoutError por un fallo suyo.
+            assert select.select([servidor], [], [], 30)[0], "el sustituto no arrancó"
+            lanzados.append((lanzador, servidor.accept()[0]))
             return lanzador
 
         monkeypatch.setattr(subprocess, "Popen", lanzar)
