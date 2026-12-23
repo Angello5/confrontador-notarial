@@ -3139,6 +3139,9 @@ def _registrales_observados(fuente, d: str) -> list[str]:
 def _nombres_por_ventana(conocidos, d: str, ya_vistos, solo=None) -> list[str]:
     """F19: la ventana del borrador más parecida a cada nombre de las fuentes.
 
+    La corrección es el nombre más parecido a esa ventana, que puede no ser el
+    que la encontró: «ALMA LUMARIO» también se acerca a «ALBA LUMARIA».
+
     ``solo`` limita los nombres que se observan; todos los conocidos reservan
     sus apariciones exactas (un nombre cortado sigue protegiendo su tramo)."""
     # Solo letras: un signo que arrastra el OCR («NOMBRE:») no es una diferencia.
@@ -3162,8 +3165,9 @@ def _nombres_por_ventana(conocidos, d: str, ya_vistos, solo=None) -> list[str]:
         if solo is None
         else {" ".join(re.findall(r"[A-ZÑ]+", norm(n))) for n in solo}
     )
+    observables &= conocidos
     obs = []
-    for n in sorted(conocidos & observables):
+    for n in sorted(observables):
         k = len(n.split())
         libres = {
             i: v
@@ -3173,18 +3177,35 @@ def _nombres_por_ventana(conocidos, d: str, ya_vistos, solo=None) -> list[str]:
         m = process.extractOne(n, libres, scorer=fuzz.ratio, score_cutoff=85)
         if m and m[0] not in ya_vistos:
             ya_vistos.add(m[0])
-            obs.append(f"[NOMBRE] «{m[0]}» debe decir «{n}»")
+            parecidos = _mas_parecidos(m[0], observables, 85)
+            obs.append(f"[NOMBRE] «{m[0]}» {_debe_decir(parecidos)}")
     return obs
 
 
-def _esperado_cercano(valor: str, fuente) -> str:
-    """El valor de la fuente a Levenshtein <= 2 (empate: el menor), F19/F22."""
-    cercano = min(
-        sorted(fuente), key=lambda v: Levenshtein.distance(valor, v), default=None
-    )
-    if cercano and Levenshtein.distance(valor, cercano) <= 2:
-        return f"debe decir «{cercano}»"
+def _debe_decir(valores: list[str]) -> str:
+    """Sugiere solo un valor único; entre varios sería al azar (kardex 73808)."""
+    if len(valores) == 1:
+        return f"debe decir «{valores[0]}»"
     return "no coincide con ninguna fuente"
+
+
+def _cercanos(valor: str, fuente) -> list[str]:
+    """Los valores de la fuente a menor distancia de Levenshtein, si es <= 2 (F19/F22)."""
+    distancias = {v: Levenshtein.distance(valor, v) for v in fuente}
+    menor = min(distancias.values(), default=3)
+    return sorted(v for v, distancia in distancias.items() if distancia == menor <= 2)
+
+
+def _mas_parecidos(valor: str, opciones, minimo: float) -> list[str]:
+    """Las opciones más parecidas a ``valor``; más de una si empatan.
+
+    Un conjunto no tiene orden: quedarse con «la primera» cambiaba de un proceso
+    a otro (P-01) y podía ser el dato de otra persona.
+    """
+    hallados = process.extract(
+        valor, opciones, scorer=fuzz.ratio, limit=None, score_cutoff=minimo
+    )
+    return sorted(v for v, puntaje, _ in hallados if puntaje == hallados[0][1])
 
 
 _RE_CUOTA = re.compile(r"(?:CUOTA\s*(?:N[O°]?\.?\s*)?)?(\d{1,3})(?![\d.,/])")
@@ -3350,24 +3371,37 @@ def revisar(
         }
         if n < 3 or valor in ventanas:
             return None
-        m = process.extractOne(valor, ventanas, scorer=fuzz.ratio, score_cutoff=80)
-        return m[0] if m else None
+        parecidos = _mas_parecidos(valor, ventanas, 80)
+        return parecidos[0] if len(parecidos) == 1 else None
+
+    def del_titular(valor, parecidos):
+        """De los igual de parecidos, el de la persona que el borrador nombra con
+        ``valor``: el DNI por su nombre o el nombre por su DNI. Todos, si no se sabe."""
+        juntos = set()
+        for linea in map(norm, destino.splitlines()):
+            if valor not in linea:
+                continue
+            nombre = {n for n, conyuge in _nombres_marcados(linea) if not conyuge}
+            dni = set(RE_DNI_BORRADOR.findall(linea))
+            if len(nombre) == len(dni) == 1 and valor in nombre | dni:
+                juntos |= {_nombre_clave(n) for n in nombre} | dni
+        suyos = {
+            dato
+            for p in getattr(cat, "_registros", tuple)()
+            if p.documento in juntos or _nombre_clave(p.nombre) in juntos
+            for dato in (p.nombre, p.documento)
+        }
+        unico = [v for v in parecidos if v in suyos]
+        return unico if len(unico) == 1 else parecidos
 
     def check(campo, valor, ctx=""):
         vistos[campo].add(valor)
         if valor in cat[campo]:
             return
-        parecidos = process.extract(valor, cat[campo], scorer=fuzz.ratio, limit=2)
-        m = parecidos[0] if parecidos else None
-        # Kardex 73808: dos importes igual de parecidos; sugerir uno sería al azar.
-        empate = (
-            campo not in ("NOMBRE", "DNI")
-            and len(parecidos) == 2
-            and parecidos[0][1] == parecidos[1][1]
-        )
-        if m and m[1] >= 65 and not empate:
-            obs.append(f"[{campo}] «{valor}» debe decir «{m[0]}»{ctx}")
-        elif campo in ("NOMBRE", "DNI"):
+        parecidos = _mas_parecidos(valor, cat[campo], 65)
+        if len(parecidos) > 1 and campo in ("NOMBRE", "DNI"):
+            parecidos = del_titular(valor, parecidos)
+        if not parecidos and campo in ("NOMBRE", "DNI"):
             # Nadie así en los recaudos: no se puede verificar; es aviso, no error.
             dice = en_minuta(valor) if campo == "NOMBRE" else None
             nota = f"; la minuta dice «{dice}»" if dice else ""
@@ -3375,7 +3409,7 @@ def revisar(
                 f"[SIN_FICHA] «{valor}» sin ficha RENIEC en los recaudos{nota}{ctx}"
             )
         else:
-            obs.append(f"[{campo}] «{valor}» no coincide con ninguna fuente{ctx}")
+            obs.append(f"[{campo}] «{valor}» {_debe_decir(parecidos)}{ctx}")
 
     for n in nombres(d):
         check("NOMBRE", n)
@@ -3391,11 +3425,13 @@ def revisar(
             continue
         if not 2 <= len(cand.split()) <= 7 or not cand.replace(" ", "").isalpha():
             continue
-        m = process.extractOne(cand, cat["NOMBRE"], scorer=fuzz.ratio)
-        if m and 80 <= m[1] < 100:
-            obs.append(f"[NOMBRE] «{cand}» debe decir «{m[0]}»   (caratula)")
-            vistos_caratula.add(cand)
-            vistos["NOMBRE"].add(m[0])
+        parecidos = _mas_parecidos(cand, cat["NOMBRE"], 80)
+        if not parecidos or cand in parecidos:
+            continue
+        vistos_caratula.add(cand)
+        obs.append(f"[NOMBRE] «{cand}» {_debe_decir(parecidos)}   (caratula)")
+        if len(parecidos) == 1:
+            vistos["NOMBRE"].add(parecidos[0])
     completos = _sin_fragmentos(cat)
     obs += _nombres_por_ventana(
         cat["NOMBRE"], d, vistos["NOMBRE"] | vistos_caratula, completos
@@ -3405,9 +3441,11 @@ def revisar(
         if len(v) == 8:
             check("DNI", v, ctx)
             continue
-        esperado = _esperado_cercano(v, cat["DNI"])
-        if esperado.startswith("no coincide"):
-            esperado = "debe tener 8 dígitos"
+        cercanos = _cercanos(v, cat["DNI"])
+        if len(cercanos) > 1:
+            cercanos = del_titular(v, cercanos)
+        unico = len(cercanos) == 1
+        esperado = _debe_decir(cercanos) if unico else "debe tener 8 dígitos"
         obs.append(f"[DNI] «{v}» {esperado}{ctx}")
     for v in RE_PARTIDA.findall(d):
         check("PARTIDA", v)
@@ -3444,7 +3482,8 @@ def revisar(
     for v in RE_RUC_BORRADOR.findall(d):
         vistos.setdefault("RUC", set()).add(v)
         if v not in rucs:
-            obs.append(f"[RUC] «{v}» {_esperado_cercano(v, rucs)}")
+            # Entre dos RUC igual de cerca, el menor (F22, FR-002).
+            obs.append(f"[RUC] «{v}» {_debe_decir(_cercanos(v, rucs)[:1])}")
     for hallado, esperado in _direcciones_observadas(
         cat.get("DIRECCION", ()), destino, getattr(cat, "vocabulario", Counter())
     ):
