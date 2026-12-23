@@ -12,6 +12,7 @@ import unicodedata
 import zipfile
 from collections import Counter
 from datetime import date, datetime, time, timedelta
+from itertools import count
 from pathlib import Path
 from time import perf_counter
 
@@ -887,14 +888,35 @@ def _paginas_legibles(paginas):
     ]
 
 
-def _resumen_extraccion(fuentes_documentos, catalogo):
+def _nombres_unicos(documentos):
+    """El nombre de cada documento; el repetido lleva número: «dni (2).pdf».
+
+    El núcleo reconoce cada fuente por su nombre: sin esto, de dos recaudos
+    llamados igual solo contaría el último. Conserva la extensión (F5, FR-009).
+    """
+    originales = {documento.nombre_original for documento in documentos}
+    nombres = []
+    for documento in documentos:
+        nombre = documento.nombre_original
+        if nombre in nombres:
+            ruta = Path(nombre)
+            nombre = next(
+                candidato
+                for numero in count(2)
+                if (candidato := f"{ruta.stem} ({numero}){ruta.suffix}")
+                not in originales.union(nombres)
+            )
+        nombres.append(nombre)
+    return nombres
+
+
+def _resumen_extraccion(fuentes, catalogo):
     documentos = []
-    for documento in fuentes_documentos:
-        texto = documento.texto_extraido.texto
-        aporte_catalogo = verificar.catalogo({documento.nombre_original: texto})
+    for nombre, texto in fuentes.items():
+        aporte_catalogo = verificar.catalogo({nombre: texto})
         aporte = _catalogo_legible(aporte_catalogo)
         fila = {
-            "nombre": documento.nombre_original,
+            "nombre": nombre,
             "caracteres": len(texto),
             "catalogo": aporte,
             "aporta": any(aporte.values())
@@ -1214,16 +1236,16 @@ def estado_confrontacion(expediente, borrador, fuentes=None):
     return {"disponible": True, "mensaje": ""}
 
 
-def _calidad_lectura(documentos):
+def _calidad_lectura(nombres, documentos):
     avisos = []
-    for documento in documentos:
+    for nombre, documento in zip(nombres, documentos):
         calidad = (
             documento.texto_extraido.calidad if documento.texto_extraido_id else {}
         )
         if not calidad or not calidad.get("paginas"):
             avisos.append(
                 {
-                    "documento": documento.nombre_original,
+                    "documento": nombre,
                     "tipo": "SIN_MEDICION",
                     "paginas": [],
                 }
@@ -1235,7 +1257,7 @@ def _calidad_lectura(documentos):
         if paginas:
             avisos.append(
                 {
-                    "documento": documento.nombre_original,
+                    "documento": nombre,
                     "tipo": "DUDOSA",
                     "paginas": paginas,
                 }
@@ -1262,18 +1284,21 @@ def confrontar_borrador(
     if not disponibilidad["disponible"]:
         return _resultado_no_disponible(disponibilidad["mensaje"])
 
+    nombres = _nombres_unicos(fuentes_documentos)
     fuentes = {
-        documento.nombre_original: documento.texto_extraido.texto
-        for documento in fuentes_documentos
+        nombre: documento.texto_extraido.texto
+        for nombre, documento in zip(nombres, fuentes_documentos)
     }
     texto_borrador = borrador.texto_extraido.texto
-    calidad_lectura = _calidad_lectura([borrador, *fuentes_documentos])
+    calidad_lectura = _calidad_lectura(
+        [borrador.nombre_original, *nombres], [borrador, *fuentes_documentos]
+    )
     # El catalogo se construye ANTES del diagnostico: si el aviso salta, el
     # usuario necesita ver que se extrajo para saber si el borrador es de otro
     # expediente o si el OCR no leyo los datos de las fuentes.
     inicio_campos = perf_counter()
     catalogo = verificar.catalogo(fuentes)
-    extraccion = _resumen_extraccion(fuentes_documentos, catalogo)
+    extraccion = _resumen_extraccion(fuentes, catalogo)
     campos_segundos = round(perf_counter() - inicio_campos, 4)
     inicio_comparacion = perf_counter()
     aviso = verificar.diagnostico(fuentes, texto_borrador)
@@ -1322,8 +1347,8 @@ def confrontar_borrador(
         else None,
         verificar.montos_exigibles(minutas_sin_insertos),
         {
-            documento.nombre_original: documento.texto_extraido.texto
-            for documento in fuentes_documentos
+            nombre: documento.texto_extraido.texto
+            for nombre, documento in zip(nombres, fuentes_documentos)
             if documento.rol == Documento.MINUTA
         },
     )
@@ -1349,12 +1374,8 @@ def confrontar_borrador(
     # F80: la copia literal de SUNARP del inmueble, contra el borrador.
     inmuebles = [
         inmueble
-        for documento in fuentes_documentos
-        if (
-            inmueble := copia_literal.leer(
-                documento.nombre_original, documento.texto_extraido.texto
-            )
-        )
+        for nombre, texto in fuentes.items()
+        if (inmueble := copia_literal.leer(nombre, texto))
     ]
     reglas.extend(copia_literal.revisar(inmuebles, texto_borrador))
     extraccion["inmuebles"] = [inmueble._asdict() for inmueble in inmuebles]
