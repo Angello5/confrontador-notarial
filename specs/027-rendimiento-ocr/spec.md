@@ -77,6 +77,7 @@ A partir del segundo documento en formato antiguo dentro del mismo proceso de ex
 - Hoja en blanco con ruido o motas: solo se salta si los píxeles oscuros no superan el 0,001 % de la página.
 - Imagen que no se puede abrir: se mantiene el comportamiento actual (lectura directa del motor, sin giros).
 - Perfil de LibreOffice dañado o bloqueado: la conversión falla con el mismo error controlado de hoy, el perfil se descarta y la siguiente conversión crea uno nuevo.
+- LibreOffice colgado: al vencer el límite de tiempo se cierran el lanzador y todo lo que lanzó. La conversión falla con el mismo error controlado, el perfil se descarta y el documento deja de estar en uso, así que se puede borrar.
 - Caché: las páginas giradas o en blanco pueden producir un resultado distinto al anterior, así que las lecturas guardadas con la versión previa no se reutilizan.
 
 ## Requirements
@@ -92,6 +93,7 @@ A partir del segundo documento en formato antiguo dentro del mismo proceso de ex
 - **FR-007**: Cada proceso de extracción DEBE reutilizar un único perfil de LibreOffice, distinto del de otros procesos, y eliminarlo al terminar. Si una conversión falla, el perfil se descarta y la siguiente conversión crea uno nuevo.
 - **FR-008**: La identidad del extractor DEBE cambiar para que no se reutilicen lecturas guardadas con la versión anterior.
 - **FR-009**: No se añaden dependencias, modelos, servicios externos ni reglas jurídicas; no cambia la resolución.
+- **FR-010**: El límite de tiempo de una conversión de LibreOffice DEBE cumplirse aunque el programa no responda, en Windows y en Linux, y al vencer NO DEBE quedar vivo ningún proceso de esa conversión. Vale para la lectura de `.doc` y `.rtf` y para la vista en PDF del borrador.
 
 ### Key Entities
 

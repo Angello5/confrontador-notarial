@@ -216,7 +216,7 @@ def test_legacy_valida_archivo_y_sufijo(tmp_path, monkeypatch, nombre, es_direct
     if es_directorio is not None:
         ruta.mkdir() if es_directorio else ruta.write_text("DOCUMENTO FICTICIO")
     monkeypatch.setattr(
-        extraer.subprocess, "run", lambda *_args, **_kwargs: pytest.fail("subprocess")
+        extraer.subprocess, "Popen", lambda *_args, **_kwargs: pytest.fail("subprocess")
     )
     with pytest.raises(ValueError, match="formato legacy inválido"):
         extraer._legacy(ruta)

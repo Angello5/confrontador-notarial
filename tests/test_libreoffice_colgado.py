@@ -5,6 +5,7 @@ hereda sus tuberías. El sustituto hace lo mismo y se cuelga con el documento y 
 perfil abiertos. En Windows, un archivo abierto no se puede borrar.
 """
 
+import os
 import socket
 import subprocess
 import sys
@@ -51,8 +52,10 @@ def colgado(tmp_path, monkeypatch):
             if argv[0] != extraccion.SOFFICE:
                 return popen(argv, **opciones)
             lanzador = popen([sys.executable, guion, puerto, *argv[1:]], **opciones)
-            # El límite empieza a contar con el documento ya abierto.
-            lanzados.append((lanzador, servidor.accept()[0]))
+            try:  # el límite empieza a contar con el documento ya abierto
+                lanzados.append((lanzador, servidor.accept()[0]))
+            except TimeoutError:  # como OSError, _soffice la tomaría por suya
+                pytest.fail("el sustituto de LibreOffice no arrancó a tiempo")
             return lanzador
 
         monkeypatch.setattr(subprocess, "Popen", lanzar)
@@ -84,3 +87,14 @@ def test_al_vencer_el_limite_no_queda_nada_vivo(tmp_path, colgado):
     conexion.settimeout(10)
     with suppress(ConnectionResetError):  # el sistema la corta al morir el proceso
         assert conexion.recv(1) == b""
+
+
+def test_el_limite_se_cumple_aunque_falle_el_cierre(tmp_path, colgado, monkeypatch):
+    def fallar(*_args, **_kwargs):
+        raise OSError
+
+    monkeypatch.setattr(subprocess, "run", fallar)  # taskkill, en Windows
+    monkeypatch.setattr(os, "killpg", fallar, raising=False)  # en Linux
+    _convertir(tmp_path)
+    ((lanzador, _),) = colgado
+    assert lanzador.wait(10)  # termina al menos el lanzador
