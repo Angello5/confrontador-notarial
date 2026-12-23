@@ -19,6 +19,7 @@ import io
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -567,6 +568,30 @@ def _perfil_soffice() -> Path:
     return perfil
 
 
+def _cerrar_arbol(proceso) -> None:
+    """Termina un proceso y todos los que lanzó.
+
+    ``soffice`` es un lanzador; el trabajo lo hace ``soffice.bin``. Al vencer el
+    tiempo, ``subprocess.run`` termina solo el primero: el segundo, si no responde,
+    sigue vivo y, en Windows, ``run`` lo espera sin límite.
+    """
+    try:
+        if os.name == "nt":
+            taskkill = Path(os.environ["SYSTEMROOT"], "System32", "taskkill.exe")
+            subprocess.run(  # noqa: S603 herramienta de Windows y PID de un proceso propio
+                [taskkill, "/F", "/T", "/PID", str(proceso.pid)],
+                capture_output=True,
+                timeout=60,
+            )
+        else:
+            os.killpg(proceso.pid, signal.SIGKILL)
+    finally:
+        # Si lo anterior falla, al menos termina el lanzador. Las tuberías se
+        # cierran cuando muere el último que las heredó; se esperan con tope.
+        proceso.kill()
+        proceso.communicate(timeout=5)
+
+
 def _soffice(
     p: Path, formato: str, destino: Path, admitidos=LEGACY, timeout=120
 ) -> Path:
@@ -577,7 +602,8 @@ def _soffice(
     destino = destino.resolve(strict=True)
     perfil = _perfil_soffice()
     try:
-        r = subprocess.run(  # noqa: S603 argv sin shell; conversor fijo y ruta como argumento
+        # Sin «with»: al salir esperaría sin límite a que se cierren las tuberías.
+        proceso = subprocess.Popen(  # noqa: S603 argv sin shell; conversor fijo y ruta como argumento
             [
                 SOFFICE,
                 f"-env:UserInstallation={perfil.as_uri()}",
@@ -588,16 +614,22 @@ def _soffice(
                 str(destino),
                 str(p),
             ],
-            capture_output=True,
-            timeout=timeout,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=True,  # en Linux, un grupo de procesos propio
         )
+        try:
+            proceso.communicate(timeout=timeout)
+        except BaseException:  # también Ctrl+C, como subprocess.run
+            _cerrar_arbol(proceso)
+            raise
     except (OSError, subprocess.TimeoutExpired):
         shutil.rmtree(perfil, ignore_errors=True)
         raise ValueError(
             f"{p.name}: .doc necesita LibreOffice ({SOFFICE}) en PATH"
         ) from None
     salida = destino / f"{p.stem}.{formato.split(':')[0]}"
-    if r.returncode or not salida.is_file():
+    if proceso.returncode or not salida.is_file():
         shutil.rmtree(perfil, ignore_errors=True)
         raise ValueError(f"{p.name}: LibreOffice no pudo convertirlo")
     return salida

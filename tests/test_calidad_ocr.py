@@ -405,7 +405,7 @@ def _soffice_falso(llamadas, perfiles, codigo=0):
         (perfil / "registrymodifications.xcu").write_text("ficticio")
         destino = Path(argv[argv.index("--outdir") + 1])
         (destino / (Path(argv[-1]).stem + ".txt")).write_text("DOCUMENTO FICTICIO")
-        return SimpleNamespace(returncode=codigo)
+        return SimpleNamespace(returncode=codigo, communicate=lambda timeout: None)
 
     return ejecutar
 
@@ -418,7 +418,7 @@ def _preparar_soffice(tmp_path, monkeypatch, codigo=0):
     perfil = extraccion.CACHE / f"libreoffice-{os.getpid()}"
     llamadas = []
     monkeypatch.setattr(
-        extraccion.subprocess, "run", _soffice_falso(llamadas, [perfil], codigo)
+        extraccion.subprocess, "Popen", _soffice_falso(llamadas, [perfil], codigo)
     )
     rtf = tmp_path / "ficticio.rtf"
     rtf.write_text("{\\rtf1 DOCUMENTO FICTICIO}")
