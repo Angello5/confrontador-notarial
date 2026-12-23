@@ -106,6 +106,7 @@ def pytest_sessionfinish(session, exitstatus):
             "expedientes/sentido.py",
             "expedientes/latido.py",
             "expedientes/migrations/0014_latido_worker.py",
+            "expedientes/migrations/0015_documento_intentos.py",
             "expedientes/management/commands/descargar_modelos.py",
             "expedientes/urls.py",
             "expedientes/views.py",

@@ -54,6 +54,10 @@ EXPEDIENTES_MAX_FILE_SIZE = _positive_setting(
 EXPEDIENTES_PROCESSING_TIMEOUT = _positive_setting(
     "EXPEDIENTES_PROCESSING_TIMEOUT", 15 * 60
 )
+# F84: lecturas de un documento antes de darlo por perdido y segundos que puede
+# durar cada una. El plazo se ajusta a la velocidad de cada equipo.
+EXPEDIENTES_MAX_INTENTOS = _positive_setting("EXPEDIENTES_MAX_INTENTOS", 3)
+EXPEDIENTES_PLAZO_LECTURA = _positive_setting("EXPEDIENTES_PLAZO_LECTURA", 60 * 60)
 # F61: capa de sentido. Apagada por defecto; con el interruptor apagado el ERP
 # queda exactamente como antes. Los modelos se aprovisionan fuera del repositorio.
 SENTIDO_ACTIVO = os.environ.get("SENTIDO_ACTIVO", "").lower() in {"1", "true", "yes"}

@@ -127,6 +127,9 @@ class Documento(models.Model):
     subido_el = models.DateTimeField(auto_now_add=True)
     procesando_el = models.DateTimeField(null=True, blank=True)
     procesado_el = models.DateTimeField(null=True, blank=True)
+    # F84: lecturas empezadas desde que entró en la cola. El valor inicial está
+    # también en la base: el servidor migra antes de cambiar de versión (F81).
+    intentos = models.PositiveSmallIntegerField(default=0, db_default=0)
     metricas = models.JSONField(default=dict, blank=True)
 
     class Meta:

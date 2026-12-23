@@ -37,6 +37,7 @@ que permanece.
 | `estado` | texto de opciones, requerido | `PENDIENTE` al subir, `PROCESANDO` mientras el worker lo tiene tomado, `LISTO` con texto disponible, `ERROR` si falló. |
 | `error` | texto, opcional, vacío por defecto | Motivo entendible del fallo. Nunca incluye datos personales, contenido del documento ni trazas internas. |
 | `ruta_temporal` | texto, opcional, vacío por defecto | Ruta del archivo mientras espera y se procesa. Se vacía al borrar el archivo. Un valor no vacío con más de 24 h es un huérfano. |
+| `intentos` | entero positivo, 0 por defecto | Lecturas empezadas desde que entró en la cola (F84). |
 | `texto_extraido` | FK a TextoExtraido, nullable, PROTECT | NULL hasta que la extracción termina. |
 | `subido_por` | FK a la cuenta de usuario, requerido, PROTECT | — |
 | `subido_el` | fecha/hora, automática | — |
@@ -73,7 +74,7 @@ ocurra sola.
 
 Documento: `PENDIENTE` → `PROCESANDO` → `LISTO` | `ERROR`. Un `PROCESANDO` sin avance más allá
 del tiempo límite vuelve a `PENDIENTE`, para que la caída del worker no deje
-documentos atrapados.
+documentos atrapados. Si ya agotó `EXPEDIENTES_MAX_INTENTOS`, pasa a `ERROR` (F84).
 
 Expediente: no tiene transiciones propias. Al mostrarlo se deriva: sin
 documentos está vacío, con alguno en `PENDIENTE` o `PROCESANDO` está procesando,

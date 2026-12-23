@@ -49,6 +49,7 @@ ESTADOS_VISIBLES = {
     Documento.LISTO: "Listo",
     Documento.ERROR: "No se pudo procesar",
 }
+_ERROR_LECTURA = "No se pudo procesar el archivo."
 
 _UMBRAL_PARRAFO = 88
 _CAMPOS_CATALOGO = ("NOMBRE", "DNI", "PARTIDA", "MONTO")
@@ -557,10 +558,28 @@ def reencolar(documento, archivo, **condicion):
     """
     temporal = crear_temporal(archivo, documento.nombre_original)
     encolado = Documento.objects.filter(pk=documento.pk, **condicion).update(
-        ruta_temporal=str(temporal), estado=Documento.PENDIENTE, procesando_el=None
+        ruta_temporal=str(temporal),
+        estado=Documento.PENDIENTE,
+        procesando_el=None,
+        intentos=0,
     )
     _borrar_temporal(documento.ruta_temporal if encolado else temporal)
     return encolado
+
+
+def dejar_en_error(documentos):
+    """F84: pasa a ERROR el documento de la consulta, si todavía la cumple."""
+    ruta = documentos.values_list("ruta_temporal", flat=True).first()
+    perdido = documentos.update(
+        estado=Documento.ERROR,
+        error=_ERROR_LECTURA,
+        procesado_el=timezone.now(),
+        procesando_el=None,
+        ruta_temporal="",
+    )
+    if perdido:
+        _borrar_temporal(ruta)
+    return perdido
 
 
 def releer_borradores_desactualizados():
@@ -610,6 +629,8 @@ def _procesar_fila(documento):
     def leer():
         nonlocal extraido
         extraido = True
+        # F84: antes de leer, para que quede contado si la lectura mata al worker.
+        Documento.objects.filter(pk=documento.pk).update(intentos=F("intentos") + 1)
         return extraccion.leer_con_calidad(Path(ruta))
 
     try:
@@ -633,7 +654,7 @@ def _procesar_fila(documento):
             type(exc).__name__,
         )
         documento.estado = Documento.ERROR
-        documento.error = "No se pudo procesar el archivo."
+        documento.error = _ERROR_LECTURA
         documento.procesado_el = timezone.now()
         documento.procesando_el = None
         documento.ruta_temporal = ""
@@ -711,8 +732,16 @@ def recuperar_documentos_vencidos():
     recuperados = 0
     for pk in vencidos.values_list("pk", flat=True):
         with exclusivo("documento", pk) as adquirido:
-            if adquirido:
-                recuperados += vencidos.filter(pk=pk).update(
+            if not adquirido:
+                continue
+            abandonado = vencidos.filter(pk=pk)
+            # F84: el que siempre tumba al worker no vuelve a la cola sin fin.
+            if dejar_en_error(
+                abandonado.filter(intentos__gte=settings.EXPEDIENTES_MAX_INTENTOS)
+            ):
+                logger.error("Documento id=%s: agotó los intentos de lectura.", pk)
+            else:
+                recuperados += abandonado.update(
                     estado=Documento.PENDIENTE, procesando_el=None
                 )
     return recuperados
@@ -783,9 +812,7 @@ def resumen_expediente(expediente):
 
 def resumen_documento(documento):
     """Reduce un Documento al conjunto seguro que necesita el endpoint."""
-    error = (
-        "No se pudo procesar el archivo." if documento.estado == Documento.ERROR else ""
-    )
+    error = _ERROR_LECTURA if documento.estado == Documento.ERROR else ""
     return {
         "id": documento.pk,
         "rol": documento.rol,

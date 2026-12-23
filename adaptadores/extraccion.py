@@ -16,12 +16,15 @@ import hashlib
 import importlib.metadata
 import json
 import io
+import multiprocessing
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 from functools import lru_cache
 from pathlib import Path
 
@@ -204,13 +207,34 @@ def cerrar_grupo() -> None:
         _GRUPO = None
 
 
+def terminar() -> None:
+    """F84: termina este proceso y sus procesos de lectura sin esperar a ninguno.
+
+    En Windows, SIGTERM equivale a TerminateProcess: no ejecuta el cierre de las
+    bibliotecas nativas, que podría esperar a la llamada colgada.
+    """
+    for proceso in multiprocessing.active_children():
+        proceso.kill()
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
+def _iniciar_lector() -> None:
+    """F84: el proceso de lectura termina si muere el worker que lo creó."""
+
+    def vigilar():
+        multiprocessing.parent_process().join()
+        terminar()
+
+    threading.Thread(target=vigilar, daemon=True).start()
+    _ocr()
+
+
 def _grupo():
     global _GRUPO
     clave = (procesos(), motor(), hilos())
     if _GRUPO is not None and _GRUPO[0] != clave:
         cerrar_grupo()
     if _GRUPO is None:
-        import multiprocessing
         from concurrent.futures import ProcessPoolExecutor
 
         # Procesos nuevos, no copias del principal: copiar un proceso que ya
@@ -220,7 +244,7 @@ def _grupo():
             ProcessPoolExecutor(
                 clave[0],
                 mp_context=multiprocessing.get_context("spawn"),
-                initializer=_ocr,
+                initializer=_iniciar_lector,
             ),
         )
     return _GRUPO[1]

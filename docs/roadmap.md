@@ -97,6 +97,7 @@ reservada para el flujo entre dos personas.
 | **F79** | Incongruencias con reglas y menos avisos falsos de ortografía | La numeración salteada dice qué falta, también en subnumerales, artículos y dentro de un párrafo; el reparto se suma en listas, acciones y aportes; el precio se compara con su forma de pago; se avisa si se cita una cláusula que no existe; los nombres propios ya no se marcan como erratas (`specs/060-reglas-incongruencias/`) | F30, F64 | Solo código, sin modelos. Las reglas nuevas `SUMA` y `REMISION` son MEDIA, como `CORRELATIVO` |
 | **F80** | Copia literal de SUNARP | La copia literal escaneada se lee entera, se muestra como una ficha del inmueble y se cotejan partida, titular actual, cuota ideal y área con el borrador (`specs/061-copia-literal/`) | F31, F79 | Solo código, sin modelos. `COPIA_LITERAL` es MEDIA y no corrige automáticamente |
 | **F81** | Worker principal y respaldo | Una PC del dominio lee los documentos y el servidor solo procesa si ella no está activa; cada documento dice qué equipo lo leyó; `descargar_modelos` aprovisiona un equipo nuevo. Desplegada y verificada el 2026-12-06 (commit `564686f`): la PC es principal y el servidor respaldo. Falta la prueba de apagado (T015) ([quickstart](../specs/062-worker-principal-respaldo/quickstart.md)) | F8, F76 | Constitución 2.4.0: un worker por equipo, archivos en carpetas compartidas del servidor y PostgreSQL limitado a los dos equipos; la PC sin cifrar desde la 2.5.0 |
+| **F84** | Intentos y plazo de lectura | Un documento que tumba al worker o se queda colgado termina en «No se pudo procesar» y la cola sigue sola; el respaldo toma el relevo. Implementado, sin desplegar (`specs/065-intentos-plazo-lectura/`) | F81 | Máximo de 3 intentos y plazo de 60 minutos por documento (30 en la PC), por confirmar |
 
 ### Pendiente fuera de las fases
 
@@ -109,7 +110,8 @@ reservada para el flujo entre dos personas.
   por página en `docs/ocr-tiempos-2026-10-02.md`; qué cuenta como total en
   `specs/040-resumen-errores/spec.md`; supresión de un kardex solo archivado o
   con el código repetido entre kardex y transferencia vehicular en
-  `specs/033-linguistico-tipeo/spec.md`.
+  `specs/033-linguistico-tipeo/spec.md`; máximo de intentos y plazo de lectura
+  en `specs/065-intentos-plazo-lectura/spec.md`.
 - **F81 tras el despliegue**: prueba de apagado T015, cerrar permisos amplios
   en la PC, `DB_SSLMODE=verify-full` (opcional) y los mensajes `INFO` del rol,
   que no llegan a `erp.log` (`specs/062-worker-principal-respaldo/quickstart.md` §5).
@@ -222,6 +224,10 @@ F77: interfaz fluida. El usuario pidió que la interfaz se sienta más fluida. F
 F79: incongruencias con reglas. El usuario reportó sugerencias sin sentido (a un nombre propio, «alado») y pidió detectar un ítem que falta en una numeración y un reparto que no suma 100 %. El 2026-12-02 eligió ampliar las reglas y probar aparte un modelo generativo, fuera del ERP. Alcance en `specs/060-reglas-incongruencias/`.
 
 F80: copia literal de SUNARP. La notaría reportó que el ERP no validaba la copia literal: sus páginas escaneadas no se leían y lo leído no se cotejaba. El 2026-12-03 el usuario eligió cotejar partida, titular, cuota ideal y área, y mostrarla como ficha. Alcance en `specs/061-copia-literal/`.
+
+## Continuación propuesta · 2026-12-22 (auditoría)
+
+F84: intentos y plazo de lectura. La auditoría del 2026-12-17 encontró que un documento podía detener la lectura sin que nadie se enterara: si tumbaba al worker, volvía a la cola sin fin, y si la lectura se colgaba, el latido seguía y el respaldo no tomaba el relevo. Ahora se cuentan los intentos, cada lectura tiene un plazo y el documento termina en error. Los dos valores son reglas de operación y los confirma el usuario. Alcance en `specs/065-intentos-plazo-lectura/`.
 
 ## Prompts de arranque para `/speckit-specify`
 

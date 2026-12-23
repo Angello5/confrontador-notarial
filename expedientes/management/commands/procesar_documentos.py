@@ -1,7 +1,11 @@
+import faulthandler
 import logging
-from contextlib import suppress
-from time import sleep
+import sys
+from contextlib import contextmanager, suppress
+from threading import Event, Thread
+from time import monotonic, sleep
 
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import DatabaseError, connections
 
@@ -11,6 +15,7 @@ from expedientes.models import Documento
 from expedientes.sentido import analizar_pendientes
 from expedientes.services import (
     confrontar_automaticamente,
+    dejar_en_error,
     preparar_vistas,
     procesar_documento,
     recuperar_documentos_vencidos,
@@ -19,6 +24,11 @@ from expedientes.services import (
 )
 
 logger = logging.getLogger(__name__)
+
+# F84: segundos que una sola llamada nativa puede detener el proceso entero.
+# Medido con PyMuPDF: 1 s al dibujar una página normal y 38 s al leer una hoja
+# ficticia con un millón de letras.
+SIN_AVANCE = 10 * 60
 
 
 class Command(BaseCommand):
@@ -91,6 +101,43 @@ class Command(BaseCommand):
             self.esperando = activo
         return activo
 
+    @contextmanager
+    def plazo(self, pk):
+        """F84: una lectura colgada no detiene la cola."""
+        fin = Event()
+        hilo = Thread(target=self.vigilar, args=(pk, fin), daemon=True)
+        hilo.start()
+        try:
+            yield
+        finally:
+            fin.set()
+            hilo.join()
+            faulthandler.cancel_dump_traceback_later()
+
+    def vigilar(self, pk, fin):
+        resta = settings.EXPEDIENTES_PLAZO_LECTURA
+        while resta > 0:
+            # Una llamada nativa puede detener también este hilo. Este
+            # temporizador no necesita al intérprete: si nadie lo renueva,
+            # termina el proceso. Si falta memoria para renovarlo, el plazo sigue.
+            with suppress(RuntimeError, MemoryError):
+                faulthandler.dump_traceback_later(
+                    SIN_AVANCE, exit=True, file=sys.__stderr__
+                )
+            antes = monotonic()
+            if fin.wait(latido.INTERVALO):
+                return
+            # La espera dura más si una llamada nativa retiene el proceso, y ese
+            # tiempo cuenta. Si el equipo se suspende, cuenta como mucho SIN_AVANCE.
+            resta -= min(monotonic() - antes, SIN_AVANCE)
+        logger.error("Documento id=%s: la lectura pasó el plazo; fin del worker.", pk)
+        try:
+            dejar_en_error(Documento.objects.filter(pk=pk, estado=Documento.PROCESANDO))
+            if self.rol == "principal":
+                latido.vencer()
+        finally:
+            extraccion.terminar()
+
     def procesar_vuelta(self):
         if self.en_espera():
             return
@@ -106,7 +153,8 @@ class Command(BaseCommand):
             )
         ):
             self.en_curso = documento.pk
-            resultado = procesar_documento(documento)
+            with self.plazo(documento.pk):
+                resultado = procesar_documento(documento)
             self.en_curso = None
             if resultado is None:
                 diferidos.append(documento.pk)
